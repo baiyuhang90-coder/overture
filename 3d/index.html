@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>序 · Overture 3D</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="序 3D">
+<meta name="theme-color" content="#000000">
+<link rel="apple-touch-icon" href="../icon180.png">
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#load{position:fixed;left:0;right:0;top:46%;text-align:center;font:300 12px/1 serif;letter-spacing:.4em;color:rgba(220,225,235,.35);transition:opacity 1.2s}
+</style>
+<script type="importmap">{"imports":{"three":"./lib/three.module.js","three/addons/":"./lib/addons/"}}</script>
+</head>
+<body>
+<div id="load">· · ·</div>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+const renderer = new THREE.WebGLRenderer({antialias:true, powerPreference:'high-performance', preserveDrawingBuffer:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x000000);
+const camera = new THREE.PerspectiveCamera(24, innerWidth/innerHeight, .1, 200);
+
+/* ---------- studio: a black room with a few thin light strips (what metal reflects) ---------- */
+function studio(){
+  const s = new THREE.Scene();
+  s.background = new THREE.Color(0x000000);
+  const strip = (w,h,x,y,z,ry,rx,k)=>{
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w,h), new THREE.MeshBasicMaterial({color:new THREE.Color(k,k,k*1.02), side:THREE.DoubleSide}));
+    m.position.set(x,y,z); m.rotation.set(rx||0, ry||0, 0); s.add(m);
+  };
+  strip(.35, 9, -6, 1, 2, Math.PI/2.4, 0, 9);     // tall key strip, left
+  strip(.18, 9,  5.5, 1.5, -3, -Math.PI/2.6, 0, 6); // thin rim strip, back right
+  strip(10, .22, 0, 6, 0, 0, Math.PI/2, 3.5);      // top line
+  return s;
+}
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(studio(), .02).texture;
+scene.environmentIntensity = 0;
+
+const rim = new THREE.DirectionalLight(0xffffff, 0); rim.position.set(3, 4, -6); scene.add(rim);
+const key = new THREE.DirectionalLight(0xfff6ea, 0); key.position.set(-5, 2, 4); scene.add(key);
+
+/* ---------- post: bloom, then grain + vignette ---------- */
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .5, .32, .82);
+composer.addPass(bloom);
+const film = new ShaderPass({
+  uniforms:{tDiffuse:{value:null}, uT:{value:0}, uRes:{value:new THREE.Vector2(innerWidth,innerHeight)}},
+  vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:`uniform sampler2D tDiffuse;uniform float uT;uniform vec2 uRes;varying vec2 vUv;
+    float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+    void main(){vec4 c=texture2D(tDiffuse,vUv);
+      vec2 v=(vUv-.5)*vec2(1.,1.15); c.rgb*=1.-smoothstep(.42,.98,length(v))*.5;
+      c.rgb+= (h(vUv*uRes+fract(uT*7.3)*91.)-.5)*.018;
+      gl_FragColor=c;}`
+});
+composer.addPass(film);
+composer.addPass(new OutputPass());
+
+/* ---------- the instrument ---------- */
+const rig = new THREE.Group(); scene.add(rig);
+const brass = new THREE.MeshPhysicalMaterial({color:0xd6d3cc, metalness:1, roughness:.2});
+const silver = new THREE.MeshPhysicalMaterial({color:0xf2f2f2, metalness:1, roughness:.12});
+let model = null, radius = 1;
+new GLTFLoader().load('horn.glb', g=>{
+  model = g.scene;
+  model.traverse(o=>{ if(o.isMesh){ o.material = /silver/i.test(o.material.name) ? silver : brass; } });
+  const box = new THREE.Box3().setFromObject(model);
+  const c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
+  model.position.sub(c);
+  radius = sz.length()/2;
+  rig.add(model);
+  frameCam();
+  window.__ready = true;
+  document.getElementById('load').style.opacity = 0;
+  frame0 = performance.now(); introT = 0;
+});
+
+/* framing: the horn sits in the lower part, the top stays black for the clock */
+function frameCam(){
+  const a = innerWidth/innerHeight;
+  camera.aspect = a; camera.updateProjectionMatrix();
+  const fitH = radius/Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
+  const fitW = fitH/Math.min(a,1);
+  const d = Math.max(fitH, fitW)*.8;
+  camera.position.set(0, 0, d);
+  camera.lookAt(.35,0,0); camera.position.x = .35;
+  camera.setViewOffset(innerWidth, innerHeight, 0, -innerHeight*.14, innerWidth, innerHeight);
+}
+function resize(){
+  renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
+  film.uniforms.uRes.value.set(innerWidth, innerHeight); frameCam();
+}
+addEventListener('resize', resize);
+
+/* ---------- input: tilt + finger ---------- */
+let tilt = null, tilt0 = null, finger = null, lastInput = 0, motion = 'unknown';
+addEventListener('deviceorientation', e=>{
+  if(e.gamma==null) return;
+  if(!tilt) tilt = {g:e.gamma, b:e.beta};
+  tilt.g += (e.gamma-tilt.g)*.3; tilt.b += (e.beta-tilt.b)*.3;
+  if(!tilt0) tilt0 = {g:tilt.g, b:tilt.b};
+});
+async function askMotion(){
+  if(motion==='granted'||motion==='asking') return;
+  try{
+    if(typeof DeviceOrientationEvent!=='undefined' && typeof DeviceOrientationEvent.requestPermission==='function'){
+      motion='asking'; motion = (await DeviceOrientationEvent.requestPermission())==='granted'?'granted':'denied';
+    } else motion='granted';
+  }catch(_){ motion='unknown'; }
+}
+addEventListener('touchend', askMotion, {passive:true}); addEventListener('click', askMotion);
+const cvs = renderer.domElement;
+let down = null, taps = [];
+cvs.addEventListener('pointerdown', e=>{ cvs.setPointerCapture(e.pointerId); down={x:e.clientX,y:e.clientY,t:performance.now()}; finger={x:e.clientX/innerWidth,y:e.clientY/innerHeight}; lastInput=performance.now(); });
+cvs.addEventListener('pointermove', e=>{ if(down||e.pointerType==='mouse'){ finger={x:e.clientX/innerWidth,y:e.clientY/innerHeight}; lastInput=performance.now(); } });
+cvs.addEventListener('pointerup', e=>{
+  if(down && performance.now()-down.t<250 && Math.hypot(e.clientX-down.x,e.clientY-down.y)<12){
+    const n=performance.now(); taps=taps.filter(t=>n-t<350); taps.push(n); if(taps.length>=2){taps=[]; replay();}
+  }
+  down=null; if(e.pointerType!=='mouse') finger=null;
+});
+cvs.addEventListener('pointerleave', ()=>{ if(!down) finger=null; });
+function replay(){ introT = 0; tilt0 = tilt ? {g:tilt.g,b:tilt.b} : null; }
+document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible') replay(); });
+
+/* ---------- animation ---------- */
+let introT = 0, frame0 = performance.now(), tPrev = performance.now();
+const st = {ry:0, rx:0, env:0, vry:0, vrx:0, venv:0};
+const ease = x=>1-Math.pow(1-Math.min(Math.max(x,0),1),3);
+const inout = x=>{x=Math.min(Math.max(x,0),1);return x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2;};
+let BASE_RY = 2.5, BASE_RX = .3, BASE_ENV = .35, BASE_RZ = -.12;
+window.__orient=(x,y,z)=>{BASE_RX=x;BASE_RY=y;BASE_RZ=z;};
+window.__set = (a,b)=>{ fakeTilt = {g:a,b:b}; };
+let fakeTilt = null;
+
+function tick(now){
+  const dt = Math.min((now-tPrev)/1000,.05); tPrev = now;
+  const t = (now-frame0)/1000;
+  introT += window.__freeze ? 0 : dt;
+
+  /* hand -> target */
+  let dg = 0, db = 0;
+  const T = fakeTilt || (tilt && tilt0 ? {g:tilt.g-tilt0.g, b:tilt.b-tilt0.b} : null);
+  if(finger){ dg = (finger.x-.5)*50; db = (finger.y-.5)*40; }
+  else if(T){ dg = Math.max(-30,Math.min(30,T.g)); db = Math.max(-30,Math.min(30,T.b)); }
+  else if(now-lastInput>2500){ dg = Math.sin(t*.23)*9; db = Math.sin(t*.17+1)*5; }
+
+  /* the reveal: one blade of light crosses the metal, then the room comes up */
+  const sweep = inout((introT-.3)/1.7);
+  const envIntro = -2.6 + (2.6)*sweep;
+  const tgtEnv = BASE_ENV + dg*.045 + envIntro;
+  const tgtRy = BASE_RY + dg*.006 + (1-ease((introT-.2)/2.6))*.35;
+  const tgtRx = BASE_RX + db*.004;
+
+  /* springs: the light and the instrument have a little weight */
+  const k = 30, c = 2*Math.sqrt(k)*.85;
+  st.venv += ((tgtEnv-st.env)*k - st.venv*c)*dt; st.env += st.venv*dt;
+  st.vry  += ((tgtRy-st.ry)*k*.6 - st.vry*c*.78)*dt; st.ry += st.vry*dt;
+  st.vrx  += ((tgtRx-st.rx)*k*.6 - st.vrx*c*.78)*dt; st.rx += st.vrx*dt;
+  if(introT<.05){ st.env = tgtEnv; st.ry = tgtRy; st.rx = tgtRx; st.venv=st.vry=st.vrx=0; }
+
+  rig.rotation.set(st.rx, st.ry + Math.sin(t*.31)*.015, BASE_RZ + Math.sin(t*.23)*.01);
+  scene.environmentRotation.set(0, st.env, 0);
+
+  const blade = Math.sin(Math.PI*Math.min(Math.max((introT-.3)/1.7,0),1));
+  const body = ease((introT-1.1)/1.8);
+  scene.environmentIntensity = .25*blade + 1.0*body;
+  rim.intensity = 2.2*blade + 1.4*body;
+  key.intensity = .9*body;
+  renderer.toneMappingExposure = Math.min(1, .55*ease(introT/.6) + .5*body);
+  bloom.strength = .45 + .5*blade;
+
+  film.uniforms.uT.value = t;
+  composer.render();
+  requestAnimationFrame(tick);
+}
+frameCam();
+requestAnimationFrame(tick);
+window.__three = {rig, camera, scene};
+</script>
+</body>
+</html>
