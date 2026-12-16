@@ -41,81 +41,87 @@ uniform vec3 uL;        // light dir, image space (x right, y down, z to viewer)
 uniform float uI;       // exposure / intro 0..1
 uniform float uT;       // time
 uniform float uS;       // device px per image px
+uniform vec2 uP;        // parallax offset in px (follows the hand)
 
 float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
-
 vec2 toUV(vec2 pix){ return (pix-uRect.xy)/uRect.zw; }
 float inside(vec2 uv){ return step(0.,uv.x)*step(uv.x,1.)*step(0.,uv.y)*step(uv.y,1.); }
 
 void main(){
   vec2 pix = vec2(gl_FragCoord.x, uRes.y-gl_FragCoord.y);
-  vec2 uv = toUV(pix);
+  vec2 uv0 = toUV(pix);
+  /* parallax: raised parts drift a little with the hand */
+  float h0 = texture2D(uN, uv0).b;
+  vec2 uv = uv0 - uP*h0/uRect.zw;
   float ins = inside(uv);
   vec3 L = normalize(uL);
+  vec2 ld = normalize(L.xy+1e-4);
 
-  float b = texture2D(uB, uv).r * ins;
-  vec4 nm = texture2D(uN, uv);
-  vec2 nxy = (nm.rg*2.-1.);
-  float pres = nm.b * ins;
+  vec3 bt = texture2D(uB, uv).rgb;
+  float b = bt.r*ins, cav = mix(1., bt.g, ins), pres = bt.b*ins;
+  vec3 nt = texture2D(uN, uv).rgb;
+  vec2 nxy = nt.rg*2.-1.;
   vec3 N = vec3(nxy, sqrt(max(0.,1.-dot(nxy,nxy))));
 
-  /* relight: the baked light is re-shaded by the new direction */
-  float diff = max(dot(N,L),0.);
-  float shade = .07 + 1.35*pow(diff,1.25);
-  /* the pool of light falls on the side the lamp is on */
-  vec2 rc = (pix-(uRect.xy+uRect.zw*vec2(.5,.62)))/uRect.w;
-  float pool = smoothstep(-.55,.75,dot(normalize(rc+1e-4),normalize(L.xy+1e-4))*min(length(rc)*3.,1.));
-  float col = b*shade*mix(.38,1.3,pool);
+  /* key light: wrapped soft terminator, crevices stay in shadow */
+  float ndl = dot(N,L);
+  float wrap = clamp((ndl+.22)/1.22, 0., 1.);
+  float key = pow(wrap, 2.1);
+  float shade = (.025 + 1.75*key) * mix(.45, 1., cav);
 
-  /* moving rim: grazing edges that face the light */
-  vec2 ld = normalize(L.xy+1e-4);
-  float edge = pow(1.-N.z, 1.05);
+  /* where the lamp is, the room is brighter; the far side falls off softly */
+  vec2 rc = (pix-(uRect.xy+uRect.zw*vec2(.5,.6)))/uRect.w;
+  float side = dot(normalize(rc+1e-4), ld)*min(length(rc)*2.6,1.);
+  float pool = smoothstep(-.7,.85,side);
+  float col = b*shade*mix(.18,1.5,pool);
+
+  /* rim: a thin line of light on the edges that turn toward the lamp */
+  float edge = pow(1.-N.z, .9);
   float face = max(dot(normalize(nxy+1e-4), ld), 0.);
-  float rim = edge*pow(face,1.4);
-  col += rim*pres*pres*(.035+2.2*b)*1.25*mix(.5,1.2,pool);
+  float rim = edge*pow(face, 2.2);
+  col += rim*pres*smoothstep(.03,.22,b)*(.15+2.4*b)*1.35*mix(.35,1.25,pool);
 
-  /* glints on metal, strings, lacquer */
-  vec3 H = normalize(L+vec3(0.,0.,1.));
-  float sp = pow(max(dot(N,H),0.), 64.);
-  col += sp*pres*smoothstep(.05,.5,b)*1.8;
+  /* two-lobe specular: a sharp glint and a broad sheen */
+  vec3 Hh = normalize(L+vec3(0.,0.,1.));
+  float nh = max(dot(N,Hh),0.);
+  float spec = pow(nh,140.)*2.2 + pow(nh,18.)*.22;
+  col += spec*pres*cav*smoothstep(.04,.45,b);
 
-  /* light shafts: march toward the light through the bright structure */
-  vec2 lpos = uRect.xy + uRect.zw*.5 + ld*vec2(uRect.z*.95, uRect.w*.62);
-  vec2 dv = (lpos-pix)/22.;
+  /* light shafts toward the lamp */
+  vec2 lpos = uRect.xy + uRect.zw*vec2(.5,.6) + ld*vec2(uRect.z*1.05, uRect.w*.7);
+  vec2 dv = (lpos-pix)/24.;
   float sh = 0., w = 1.;
   vec2 q = pix;
-  for(int i=0;i<22;i++){
+  for(int i=0;i<24;i++){
     q += dv;
     vec2 u2 = toUV(q);
-    float s = texture2D(uB,u2).r*inside(u2);
-    sh += smoothstep(.22,.9,s)*w;
+    sh += smoothstep(.25,.95,texture2D(uB,u2).r*inside(u2))*w;
     w *= .9;
   }
-  col += sh*.013;
-
-  /* haze glow from the light side */
+  col += sh*.011;
   float dl = length((pix-lpos)/uRes.y);
-  col += .045*exp(-dl*2.2);
+  col += .05*exp(-dl*2.4);
 
-  /* soft bloom */
+  /* bloom on what is actually lit */
   float bl = 0.;
-  float r = 7.*uS;
+  float r = 6.*uS;
   for(int i=0;i<8;i++){
     float a = float(i)*.785398;
-    vec2 u2 = toUV(pix + vec2(cos(a),sin(a))*r);
-    bl += max(texture2D(uB,u2).r*inside(u2)-.45,0.);
+    vec2 u2 = toUV(pix + vec2(cos(a),sin(a))*r) - uP*h0/uRect.zw;
+    bl += max(texture2D(uB,u2).r*inside(u2)-.4,0.);
   }
-  col += bl*.06*(.3+.7*min(shade,1.));
+  col += bl*.055*mix(.2,1.1,pool);
 
   col *= uI;
 
-  /* film: grain, matte blacks, vignette, cool silver */
+  /* film: vignette, matte blacks, fine grain, warm silver highlights / cool shadows */
   vec2 vv = (pix/uRes-.5)*vec2(1.,1.15);
   col *= 1.-smoothstep(.35,.95,length(vv))*.55;
-  col = .028 + col*.972;
-  col += (hash(floor(pix/max(uS,1.)) + fract(uT*7.3)*91.)-.5)*.034;
-  vec3 c3 = clamp(vec3(col*.965, col*.985, col*1.03), 0., 1.);
-  gl_FragColor = vec4(c3,1.);
+  col = col/(1.+col*.35)*1.18;            /* soft shoulder so highlights never clip harshly */
+  col = .026 + col*.974;
+  col += (hash(pix + fract(uT*7.3)*91.)-.5)*.024;
+  vec3 c3 = mix(vec3(col*.955, col*.98, col*1.04), vec3(col*1.025, col*1., col*.965), smoothstep(.25,.85,col));
+  gl_FragColor = vec4(clamp(c3,0.,1.),1.);
 }`;
 
 function sh(t,s){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(o);return o;}
@@ -127,7 +133,7 @@ const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
 gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,-1,1,1,1]), gl.STATIC_DRAW);
 const ap = gl.getAttribLocation(pg,'p'); gl.enableVertexAttribArray(ap); gl.vertexAttribPointer(ap,2,gl.FLOAT,false,0,0);
 const U = n => gl.getUniformLocation(pg,n);
-const u = {B:U('uB'),N:U('uN'),Res:U('uRes'),Rect:U('uRect'),L:U('uL'),I:U('uI'),T:U('uT'),S:U('uS')};
+const u = {B:U('uB'),N:U('uN'),Res:U('uRes'),Rect:U('uRect'),L:U('uL'),I:U('uI'),T:U('uT'),S:U('uS'),P:U('uP')};
 gl.uniform1i(u.B,0); gl.uniform1i(u.N,1);
 
 function tex(img){
@@ -174,6 +180,7 @@ let cur = null, prev = null;              // plates
 let fade = 1;                             // crossfade old -> new (we go through black)
 let lt = {x:REST.x, y:REST.y};            // smoothed light
 let target = {x:REST.x, y:REST.y};
+let lv = {x:0, y:0}, par = {x:0, y:0};
 let introT = 0, introDur = 3.6;
 let tilt = null, tilt0 = null;            // device orientation
 let finger = null;                        // {x,y} px
@@ -196,9 +203,10 @@ addEventListener('resize', resize); resize();
 /* ---------- input ---------- */
 function onTilt(e){
   if(e.gamma==null) return;
-  const v = {g:e.gamma, b:e.beta};
-  if(!tilt0) tilt0 = v;
-  tilt = v;
+  if(!tilt){ tilt = {g:e.gamma, b:e.beta}; }
+  /* low-pass: keeps the hand's tremor out of the light */
+  tilt.g += (e.gamma-tilt.g)*.35; tilt.b += (e.beta-tilt.b)*.35;
+  if(!tilt0) tilt0 = {g:tilt.g, b:tilt.b};
 }
 /* iOS only shows the motion dialog from a finished tap (touchend / click), never from touch-down */
 let motion = 'unknown';
@@ -280,8 +288,9 @@ function frame(now){
     const k = Math.min(1.25, m/(Math.min(cv.width,cv.height)*.42));
     tx = vx/m*k; ty = vy/m*k;
   } else if(tilt && tilt0){
-    tx = Math.max(-1.3, Math.min(1.3, REST.x + (tilt.g-tilt0.g)/22));
-    ty = Math.max(-1.3, Math.min(1.3, REST.y + (tilt.b-tilt0.b)/26));
+    /* about 10 degrees of tilt sweeps the light across a whole side */
+    tx = Math.max(-1.9, Math.min(1.9, REST.x + (tilt.g-tilt0.g)/10));
+    ty = Math.max(-1.9, Math.min(1.9, REST.y + (tilt.b-tilt0.b)/12));
   } else if(idle){
     /* breathing light when nothing is held */
     tx = REST.x + Math.sin(t*.21)*.55 + Math.sin(t*.077)*.25;
@@ -292,12 +301,24 @@ function frame(now){
   const ip = ease(introT/introDur);
   const sx = -REST.x*1.2, sy = .9;
   target.x = sx + (tx-sx)*ip; target.y = sy + (ty-sy)*ip;
-  const follow = 1-Math.exp(-dt*(finger?9:3.2));
-  lt.x += (target.x-lt.x)*follow; lt.y += (target.y-lt.y)*follow;
+  /* the lamp has a little weight: a spring, slightly under-damped */
+  const kS = finger ? 90 : 38, cS = 2*Math.sqrt(kS)*.82;
+  lv.x += ((target.x-lt.x)*kS - lv.x*cS)*dt; lv.y += ((target.y-lt.y)*kS - lv.y*cS)*dt;
+  lt.x += lv.x*dt; lt.y += lv.y*dt;
+  /* the further the lamp swings, the lower and more grazing it gets */
+  const reach = Math.min(Math.hypot(lt.x,lt.y)/1.7, 1);
+  const lz = .5 - .3*reach;
+  /* parallax follows the hand */
+  let ptx = 0, pty = 0;
+  const dpr = cv.width/innerWidth;
+  if(tilt && tilt0 && !finger){ ptx = Math.max(-1,Math.min(1,(tilt.g-tilt0.g)/25))*-9*dpr; pty = Math.max(-1,Math.min(1,(tilt.b-tilt0.b)/25))*-9*dpr; }
+  else if(finger && cur){ ptx = (finger.x/cv.width-.5)*-10*dpr; pty = (finger.y/cv.height-.5)*-10*dpr; }
+  par.x += (ptx-par.x)*(1-Math.exp(-dt*6)); par.y += (pty-par.y)*(1-Math.exp(-dt*6));
+  gl.uniform2f(u.P, par.x, par.y);
 
   gl.uniform2f(u.Res, cv.width, cv.height);
   gl.uniform1f(u.T, t);
-  gl.uniform3f(u.L, lt.x, lt.y, .38);
+  gl.uniform3f(u.L, lt.x, lt.y, lz);
 
   const p = cur;
   if(p){
