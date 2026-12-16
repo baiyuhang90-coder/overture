@@ -200,16 +200,21 @@ function onTilt(e){
   if(!tilt0) tilt0 = v;
   tilt = v;
 }
+/* iOS only shows the motion dialog from a finished tap (touchend / click), never from touch-down */
+let motion = 'unknown';
 async function askMotion(){
+  if(motion==='granted' || motion==='asking') return;
   try{
-    if(typeof DeviceOrientationEvent!=='undefined' && DeviceOrientationEvent.requestPermission){
+    if(typeof DeviceOrientationEvent!=='undefined' && typeof DeviceOrientationEvent.requestPermission==='function'){
+      motion = 'asking';
       const r = await DeviceOrientationEvent.requestPermission();
-      if(r!=='granted') return;
-    }
-    addEventListener('deviceorientation', onTilt);
-  }catch(_){}
+      motion = r==='granted' ? 'granted' : 'denied';
+    } else motion = 'granted';
+  }catch(_){ motion = 'unknown'; }
 }
 addEventListener('deviceorientation', onTilt);
+addEventListener('touchend', askMotion, {passive:true});
+addEventListener('click', askMotion);
 
 let down = null, taps = [];
 cv.addEventListener('pointerdown', e=>{
@@ -246,7 +251,6 @@ let started = false, switching = false;
 async function start(){
   if(started) return; started = true;
   hint.classList.remove('on');
-  askMotion();
 }
 async function go(step){
   if(switching) return; switching = true;
