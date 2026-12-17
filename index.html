@@ -34,15 +34,18 @@ const gl = cv.getContext('webgl', {antialias:false, alpha:false, premultipliedAl
 const VS = `attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}`;
 const FS = `
 precision highp float;
-uniform sampler2D uB, uN, uG;
+uniform sampler2D uB, uN, uG, uR;
 uniform vec2 uRes;      // canvas px
 uniform vec4 uRect;     // image rect in px (x,y from top,w,h)
 uniform vec3 uL;        // light dir, image space (x right, y down, z to viewer)
-uniform float uI;       // body exposure 0..1
+uniform float uI;       // exposure 0..1
 uniform float uT;       // time
 uniform vec2 uP;        // parallax offset in px
 uniform vec3 uSw;       // sweep: phase, strength, afterglow
 uniform vec2 uSd;       // sweep direction (unit)
+uniform float uM;       // 0 = photo lit from the left, 1 = photo lit from the right
+uniform float uF;       // focus: 0 soft, 1 sharp
+uniform float uZ;       // slow push-in
 
 float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 vec2 toUV(vec2 pix){ return (pix-uRect.xy)/uRect.zw; }
@@ -51,7 +54,7 @@ float inside(vec2 uv){ return step(0.,uv.x)*step(uv.x,1.)*step(0.,uv.y)*step(uv.
 void main(){
   vec2 pix = vec2(gl_FragCoord.x, uRes.y-gl_FragCoord.y);
   vec2 uv0 = toUV(pix);
-  /* gentle depth: only the broad forms move, so nothing tears */
+  uv0 = vec2(.5,.62) + (uv0-vec2(.5,.62))/uZ;
   float hs = texture2D(uG, uv0).r;
   vec2 uv = uv0 - uP*hs/uRect.zw;
   float ins = inside(uv);
@@ -59,57 +62,51 @@ void main(){
   vec2 ld = normalize(L.xy+1e-4);
 
   vec3 bt = texture2D(uB, uv).rgb;
-  float b = bt.r*ins, cav = mix(1., bt.g, ins), pres = bt.b*ins;
+  float bA = bt.r*ins, cav = mix(1., bt.g, ins), pres = bt.b*ins;
+  float bB = texture2D(uR, uv).r*ins;
   vec2 nxy = texture2D(uN, uv).rg*2.-1.;
   vec3 N = vec3(nxy, sqrt(max(0.,1.-dot(nxy,nxy))));
   float gl0 = texture2D(uG, uv).r*ins;
-  float body = smoothstep(.02,.2,b);          /* real surface, not air */
 
-  /* key light: soft terminator, crevices stay dark */
-  float wrap = clamp((dot(N,L)+.2)/1.2, 0., 1.);
-  float shade = (.02 + 1.7*pow(wrap,2.2)) * mix(.45,1.,cav);
+  /* two real photographs of the same instrument, lit from opposite sides */
+  float m = smoothstep(0.,1.,uM);
+  float photo = mix(bA, bB, m) * (1. + .3*sin(3.14159*m));
+  photo = mix(gl0*.85, photo, uF);                 /* focus pull */
+  float body = smoothstep(.02,.2,photo);
+
+  /* a whisper of computed shading only for up/down, so the photo stays a photo */
+  float wrap = clamp((dot(N,L)+.25)/1.25, 0., 1.);
+  float shade = mix(1., .4 + .9*pow(wrap,1.4), .12);
   vec2 rc = (pix-(uRect.xy+uRect.zw*vec2(.5,.6)))/uRect.w;
-  float pool = smoothstep(-.7,.85, dot(normalize(rc+1e-4), ld)*min(length(rc)*2.6,1.));
-  float col = b*shade*mix(.16,1.45,pool) * uI;
+  float pool = smoothstep(-.8,.9, dot(normalize(rc+1e-4), ld)*min(length(rc)*2.4,1.));
+  float col = photo*1.12*shade*mix(.85,1.12,pool) * uI;
 
-  /* hairline rim: a thin, precise line on the edges that face the lamp */
-  float edge = pow(1.-N.z, .85);
-  float face = max(dot(normalize(nxy+1e-4), ld), 0.);
-  float rimLine = edge*pow(face,2.4)*body;
-  col += rimLine*(.25+2.2*b)*1.3*mix(.35,1.2,pool) * uI;
-
-  /* specular: sharp glint + broad sheen */
+  /* glints on metal and strings, kept small */
   vec3 Hh = normalize(L+vec3(0.,0.,1.));
   float nh = max(dot(N,Hh),0.);
-  col += (pow(nh,160.)*2.4 + pow(nh,20.)*.2)*pres*cav*body * uI;
 
-  /* keynote sweep: a narrow band of light gliding across, catching only edges and metal */
-  vec2 sp = (pix-uRect.xy)/uRect.w;           /* image-height units */
+  /* reveal blade and the contour it leaves behind */
+  vec2 sp = (pix-uRect.xy)/uRect.w;
   float proj = dot(sp, uSd);
-  float band = exp(-pow((proj-uSw.x)/.026, 2.));
+  float band = exp(-pow((proj-uSw.x)/.035, 2.));
   float halo = exp(-pow((proj-uSw.x)/.16, 2.));
-  float edgeAll = pow(1.-N.z, .8)*body;
-  col += uSw.y*(band*(edgeAll*7.5 + pow(nh,5.)*1.4*body + b*.85) + halo*b*.4);
-  /* afterglow: the contour the sweep has drawn stays faintly lit */
-  col += uSw.z*smoothstep(uSw.x+.02, uSw.x-.06, proj)*edgeAll*(.5+1.8*b)*1.1;
+  float lit = max(bA, bB);
+  float litP = pow(lit, .75);
+  col += uSw.y*(band*litP*2.1 + halo*lit*.28);
+  col += uSw.z*smoothstep(uSw.x+.02, uSw.x-.08, proj)*litP*.9;
 
-  /* smooth bloom from the pre-blurred map (no ring copies) */
-  col += pow(gl0,1.6)*.22*mix(.25,1.1,pool)*uI + pow(gl0,2.)*uSw.y*halo*.25;
+  /* bloom + a faint warm halation around the brightest edges, like film */
+  float bl = pow(gl0,1.6)*.2*mix(.3,1.1,pool)*uI;
+  col += bl;
+  float hal = pow(gl0,2.2)*.07*uI;
 
-  /* one clean beam toward the lamp, from the blurred map */
-  vec2 lpos = uRect.xy + uRect.zw*vec2(.5,.6) + ld*vec2(uRect.z*1.05, uRect.w*.7);
-  vec2 dv = (lpos-pix)/12.;
-  float shf = 0., w = 1.; vec2 q = pix;
-  for(int i=0;i<12;i++){ q += dv; vec2 u2 = toUV(q); shf += texture2D(uG,u2).r*inside(u2)*w; w *= .86; }
-  col += shf*.006*uI;
-
-  /* finish: vignette, deep blacks, soft shoulder, very fine grain, warm-silver highlights */
   vec2 vv = (pix/uRes-.5)*vec2(1.,1.15);
   col *= 1.-smoothstep(.4,.98,length(vv))*.5;
-  col = col/(1.+col*.32)*1.16;
+  col = col/(1.+col*.3)*1.14;
   col = .012 + col*.988;
-  col += (hash(pix + fract(uT*7.3)*91.)-.5)*.014;
+  col += (hash(pix + fract(uT*7.3)*91.)-.5)*.013;
   vec3 c3 = mix(vec3(col*.96, col*.985, col*1.035), vec3(col*1.02, col, col*.97), smoothstep(.3,.9,col));
+  c3 += vec3(1.,.82,.7)*hal;
   gl_FragColor = vec4(clamp(c3,0.,1.),1.);
 }`;
 
@@ -122,8 +119,8 @@ const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
 gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,-1,1,1,1]), gl.STATIC_DRAW);
 const ap = gl.getAttribLocation(pg,'p'); gl.enableVertexAttribArray(ap); gl.vertexAttribPointer(ap,2,gl.FLOAT,false,0,0);
 const U = n => gl.getUniformLocation(pg,n);
-const u = {B:U('uB'),N:U('uN'),G:U('uG'),Res:U('uRes'),Rect:U('uRect'),L:U('uL'),I:U('uI'),T:U('uT'),P:U('uP'),Sw:U('uSw'),Sd:U('uSd')};
-gl.uniform1i(u.B,0); gl.uniform1i(u.N,1); gl.uniform1i(u.G,2);
+const u = {B:U('uB'),N:U('uN'),G:U('uG'),R:U('uR'),Res:U('uRes'),Rect:U('uRect'),L:U('uL'),I:U('uI'),T:U('uT'),P:U('uP'),Sw:U('uSw'),Sd:U('uSd'),M:U('uM'),F:U('uF'),Z:U('uZ')};
+gl.uniform1i(u.B,0); gl.uniform1i(u.N,1); gl.uniform1i(u.G,2); gl.uniform1i(u.R,3);
 
 function tex(img){
   const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,t);
@@ -143,7 +140,7 @@ for(let i=1;i<=N_INST;i++) for(const v of 'ABC') plates.push(String(i).padStart(
 const cache = new Map();
 function loadImg(src){return new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=rej;im.src=src;});}
 function load(id){
-  if(!cache.has(id)) cache.set(id, Promise.all([loadImg('img/'+id+'_b.jpg'),loadImg('img/'+id+'_n.jpg'),loadImg('img/'+id+'_g.jpg')]).then(([b,n,g])=>({id,w:b.naturalWidth,h:b.naturalHeight,b:tex(b),n:tex(n),g:tex(g)})));
+  if(!cache.has(id)) cache.set(id, Promise.all([loadImg('img/'+id+'_b.jpg'),loadImg('img/'+id+'_n.jpg'),loadImg('img/'+id+'_g.jpg'),loadImg('img/'+id+'_r.jpg')]).then(([b,n,g,r])=>({id,w:b.naturalWidth,h:b.naturalHeight,b:tex(b),n:tex(n),g:tex(g),r:tex(r)})));
   return cache.get(id);
 }
 
@@ -317,6 +314,12 @@ function frame(now){
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, p.b);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, p.n);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, p.g);
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, p.r);
+    /* left/right light picks between the two photographs */
+    const mx = Math.min(Math.max((lt.x+.75)/1.5,0),1);
+    gl.uniform1f(u.M, mx*mx*(3-2*mx));
+    gl.uniform1f(u.F, ease((introT-.5)/2.2));
+    gl.uniform1f(u.Z, 1 + .05*(1-ease(introT/3.6)));
 
     /* the reveal: black -> one blade of light draws the contour -> the body fills in */
     const sw = [ -1, 0, 0 ];
@@ -342,7 +345,7 @@ function frame(now){
     const expo = Math.pow(ease((introT-1.15)/1.9), 1.5);
     gl.uniform1f(u.I, expo);
   } else {
-    gl.uniform4f(u.Rect, -10, -10, 1, 1); gl.uniform1f(u.I, 0); gl.uniform3f(u.Sw, -1, 0, 0); gl.uniform2f(u.Sd, .55, .835);
+    gl.uniform4f(u.Rect, -10, -10, 1, 1); gl.uniform1f(u.I, 0); gl.uniform3f(u.Sw, -1, 0, 0); gl.uniform2f(u.Sd, .55, .835); gl.uniform1f(u.M,0); gl.uniform1f(u.F,1); gl.uniform1f(u.Z,1);
   }
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   requestAnimationFrame(frame);
