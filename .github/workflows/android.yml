@@ -35,5 +35,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view android-latest >/dev/null 2>&1 || gh release create android-latest --title "屏息 · Hush 安卓版" --notes "安卓动态壁纸，测试版。下载 Overture.apk 安装。" --prerelease
+          gh release view android-latest >/dev/null 2>&1 || gh release create android-latest --title "屏息 · Hush 安卓版" --notes "安卓动态壁纸，测试版。下载 Hush.apk 安装。" --prerelease
           gh release upload android-latest Hush.apk --clobber
+          gh release delete-asset android-latest Overture.apk -y || true
+          gh release edit android-latest --title "屏息 · Hush 安卓版" --notes "安卓动态壁纸，测试版。下载 Hush.apk 安装。" || true
