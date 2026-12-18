@@ -96,7 +96,14 @@ class OvertureRenderer(private val ctx: Context, private val throttle: Boolean) 
     private val k1 = floatArrayOf(1.04f, .25f, .10f, .015f)
     private val k2 = floatArrayOf(1.0f, 0.3f, .52f, 1.00f)
 
+    @Volatile private var broken = false
+
     override fun onSurfaceCreated(unused: GL10?, config: EGLConfig?) {
+        broken = false
+        try { setup() } catch (_: Throwable) { broken = true }
+    }
+
+    private fun setup() {
         // a new context: everything uploaded before is gone
         ready.clear(); loading.clear(); upq.clear(); cur = null; waitingFor = null
         val vs = "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}"
@@ -151,9 +158,17 @@ class OvertureRenderer(private val ctx: Context, private val throttle: Boolean) 
     private fun request(id: String) {
         if (ready.containsKey(id) || !loading.add(id)) return
         io.execute {
-            val opt = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888; inScaled = false }
-            val bms = listOf("_b", "_n", "_g", "_r", "_w").map { k ->
-                ctx.assets.open("img/$id$k.jpg").use { BitmapFactory.decodeStream(it, null, opt)!! }
+            // decode; if memory is short, try again at half size; if even that fails, skip this one
+            fun decode(sample: Int): List<Bitmap>? = try {
+                val opt = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888; inScaled = false; inSampleSize = sample }
+                listOf("_b", "_n", "_g", "_r", "_w").map { k ->
+                    ctx.assets.open("img/$id$k.jpg").use { BitmapFactory.decodeStream(it, null, opt)!! }
+                }
+            } catch (_: Throwable) { null }
+            val bms = decode(1) ?: decode(2)
+            if (bms == null) {
+                upq.add { loading.remove(id); if (waitingFor == id) { waitingFor = null; pendingStep = 1 } }
+                return@execute
             }
             val w = bms[0].width; val h = bms[0].height
             val tex = IntArray(5)
@@ -192,6 +207,12 @@ class OvertureRenderer(private val ctx: Context, private val throttle: Boolean) 
     private fun sine(x: Float): Float { val c = x.coerceIn(0f, 1f); return .5f - .5f * cos(PI.toFloat() * c) }
 
     override fun onDrawFrame(unused: GL10?) {
+        // whatever goes wrong, the wallpaper must never crash: a crash makes the system drop it
+        if (broken) { glClearColor(0f, 0f, 0f, 1f); glClear(GL_COLOR_BUFFER_BIT); try { Thread.sleep(200) } catch (_: InterruptedException) {}; return }
+        try { frame() } catch (_: Throwable) { glClearColor(0f, 0f, 0f, 1f); glClear(GL_COLOR_BUFFER_BIT) }
+    }
+
+    private fun frame() {
         val nowNs = System.nanoTime()
         val dt = min((nowNs - prevNs) / 1e9f, .05f); prevNs = nowNs
         val t = (nowNs - t0) / 1e9f

@@ -42,8 +42,7 @@ class OvertureWallpaper : WallpaperService() {
                 renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
             }
             tilt = Tilt(this@OvertureWallpaper) { g, b -> renderer.onTilt(g, b) }
-            registerReceiver(screenOn, IntentFilter(Intent.ACTION_SCREEN_ON))
-            receiverOn = true
+            try { registerReceiver(screenOn, IntentFilter(Intent.ACTION_SCREEN_ON)); receiverOn = true } catch (_: Exception) {}
         }
 
         override fun onVisibilityChanged(visible: Boolean) {
@@ -52,10 +51,8 @@ class OvertureWallpaper : WallpaperService() {
         }
 
         override fun onDestroy() {
-            if (receiverOn) { unregisterReceiver(screenOn); receiverOn = false }
-            tilt.stop()
-            view.destroy()
-            renderer.release()
+            try { if (receiverOn) { unregisterReceiver(screenOn); receiverOn = false } } catch (_: Exception) {}
+            try { tilt.stop(); view.destroy(); renderer.release() } catch (_: Exception) {}
             super.onDestroy()
         }
     }
