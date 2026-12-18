@@ -21,7 +21,7 @@ jobs:
       - name: Copy the plates into the app
         run: |
           mkdir -p android/app/src/main/assets/img
-          cp img/*.jpg android/app/src/main/assets/img/
+          cp img/*.jpg img/layout.json android/app/src/main/assets/img/
       - name: Build
         working-directory: android
         run: gradle --no-daemon assembleDebug

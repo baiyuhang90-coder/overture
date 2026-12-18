@@ -21,7 +21,7 @@ import kotlin.math.*
  */
 class OvertureRenderer(private val ctx: Context, private val throttle: Boolean) : GLSurfaceView.Renderer {
 
-    private class Plate(val id: String, val w: Int, val h: Int, val tex: IntArray)
+    private class Plate(val id: String, val w: Int, val h: Int, val tex: IntArray, val cy: Float, val bot: Float)
 
     // ---------- inputs from other threads ----------
     @Volatile private var pendingStep = 1          // a reveal is wanted (first one on start)
@@ -33,6 +33,18 @@ class OvertureRenderer(private val ctx: Context, private val throttle: Boolean) 
     @Volatile private var lastInputNs = 0L
 
     fun next(step: Int = 1) { pendingStep = step }
+
+    // ---------- placement the person chose (shared with the wallpaper through preferences) ----------
+    @Volatile var userOffset = 0f      // -0.25 (higher) .. +0.20 (lower), fraction of the screen height
+    @Volatile var userScale = 1f       // 1 .. 1.5
+    fun loadPlacement() { val sp = Prefs.of(ctx); userOffset = sp.first; userScale = sp.second }
+
+    /** where each instrument sits in its photo: id -> (centre y, bottom y), 0..1 */
+    private val layout: Map<String, Pair<Float, Float>> = try {
+        val txt = ctx.assets.open("img/layout.json").bufferedReader().use { it.readText() }
+        val o = org.json.JSONObject(txt)
+        o.keys().asSequence().associateWith { k -> val a = o.getJSONArray(k); Pair(a.getDouble(0).toFloat(), a.getDouble(1).toFloat()) }
+    } catch (_: Exception) { emptyMap() }
     fun onTilt(gamma: Float, beta: Float) {
         if (tiltG.isNaN()) { tiltG = gamma; tiltB = beta }
         // low-pass: keeps the hand's tremor out of the light
@@ -98,7 +110,7 @@ class OvertureRenderer(private val ctx: Context, private val throttle: Boolean) 
         val ap = glGetAttribLocation(prog, "p")
         glEnableVertexAttribArray(ap)
         glVertexAttribPointer(ap, 2, GL_FLOAT, false, 0, quad)
-        for (n in listOf("uB", "uN", "uG", "uR", "uW", "uRes", "uRect", "uL", "uI", "uT", "uP", "uSw", "uSd", "uM", "uF", "uZ", "uFl", "uK1", "uK2"))
+        for (n in listOf("uFd", "uB", "uN", "uG", "uR", "uW", "uRes", "uRect", "uL", "uI", "uT", "uP", "uSw", "uSd", "uM", "uF", "uZ", "uFl", "uK1", "uK2"))
             loc[n] = glGetUniformLocation(prog, n)
         glUniform1i(loc["uB"]!!, 0); glUniform1i(loc["uN"]!!, 1); glUniform1i(loc["uG"]!!, 2)
         glUniform1i(loc["uR"]!!, 3); glUniform1i(loc["uW"]!!, 4)
@@ -157,7 +169,7 @@ class OvertureRenderer(private val ctx: Context, private val throttle: Boolean) 
                     GLUtils.texImage2D(GL_TEXTURE_2D, 0, bm, 0)
                     bm.recycle()
                     tex[i] = t[0]
-                    if (i == 4) { ready[id] = Plate(id, w, h, tex); loading.remove(id) }
+                    if (i == 4) { val l = layout[id] ?: Pair(.62f, .95f); ready[id] = Plate(id, w, h, tex, l.first, l.second); loading.remove(id) }
                 }
             }
         }
@@ -173,6 +185,7 @@ class OvertureRenderer(private val ctx: Context, private val throttle: Boolean) 
         idleSweepT = -1f; nextIdleSweep = t + 12f + (Math.random() * 5).toFloat()
         tilt0G = tiltG; tilt0B = tiltB   // re-centre the tilt where the hand is now
         preloaded = false
+        loadPlacement()
     }
 
     private fun ease(x: Float): Float { val c = x.coerceIn(0f, 1f); return 1f - (1f - c).pow(3) }
@@ -255,6 +268,7 @@ class OvertureRenderer(private val ctx: Context, private val throttle: Boolean) 
         if (p != null) {
             val r = rect(p)
             glUniform4f(loc["uRect"]!!, r[0], r[1], r[2], r[3])
+            glUniform1f(loc["uFd"]!!, r[4])
             for (i in 0 until 5) { glActiveTexture(GL_TEXTURE0 + i); glBindTexture(GL_TEXTURE_2D, p.tex[i]) }
             // left/right light picks between the two photographs
             val mx = ((ltX + .75f) / 1.5f).coerceIn(0f, 1f)
@@ -285,7 +299,7 @@ class OvertureRenderer(private val ctx: Context, private val throttle: Boolean) 
         } else {
             glUniform4f(loc["uRect"]!!, -10f, -10f, 1f, 1f); glUniform1f(loc["uI"]!!, 0f)
             glUniform1f(loc["uM"]!!, 0f); glUniform1f(loc["uF"]!!, 1f); glUniform1f(loc["uZ"]!!, 1f)
-            glUniform3f(loc["uFl"]!!, -1f, 0f, 0f)
+            glUniform3f(loc["uFl"]!!, -1f, 0f, 0f); glUniform1f(loc["uFd"]!!, 0f)
         }
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4)
 
@@ -297,11 +311,21 @@ class OvertureRenderer(private val ctx: Context, private val throttle: Boolean) 
         }
     }
 
-    /** image rect in px: portrait = full width, bottom aligned (room for the clock) */
+    /** image rect in px + bottom-edge fade */
     private fun rect(p: Plate): FloatArray {
-        var s = W / p.w; var w = W; var h = p.h * s; var x = 0f; var y = H - h
-        if (h > H || W / H > .75f) { s = H / p.h; h = H; w = p.w * s; x = (W - w) / 2; y = 0f }
-        return floatArrayOf(x, y, w, h)
+        if (W / H > .75f || p.h * (W / p.w) > H) {   // landscape / tablet: fit the height
+            val s = H / p.h; val w = p.w * s
+            return floatArrayOf((W - w) / 2, 0f, w, H, 0f)
+        }
+        // portrait: full width (or larger), the instrument centred a little below the middle,
+        // then moved and scaled the way the person set it
+        val s = W / p.w * userScale
+        val w = p.w * s; val h = p.h * s; val x = (W - w) / 2
+        val off = userOffset
+        var y = H * (.52f + off) - p.cy * h
+        y = min(y, H * (.985f + max(off, 0f)) - p.bot * h)   // keep the instrument off the screen bottom
+        val fd = ((H - (y + h)) / (H * .04f)).coerceIn(0f, 1f)  // photo's bottom edge on screen: fade it
+        return floatArrayOf(x, y, w, h, fd)
     }
 
     fun release() { io.shutdownNow() }

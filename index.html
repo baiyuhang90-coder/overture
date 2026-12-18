@@ -47,6 +47,7 @@ uniform float uM;       // 0 = photo lit from the left, 1 = photo lit from the r
 uniform float uF;       // focus: 0 soft, 1 sharp
 uniform float uZ;       // slow push-in
 uniform vec3 uFl;       // light flow along the contours: front, head, trail
+uniform float uFd;      // fade the photo's bottom edge when it sits above the screen bottom
 uniform vec4 uK1;       // look: photo gamma, bloom, halation, grain
 uniform vec4 uK2;       // look: blade, beam, vignette, contrast
 
@@ -118,6 +119,8 @@ void main(){
   col += bl;
   float hal = pow(gl0,2.2)*uK1.z*uI;
 
+  float fd = mix(1., smoothstep(1., .8, uv.y), uFd);
+  col *= fd; hal *= fd;
   vec2 vv = (pix/uRes-.5)*vec2(1.,1.15);
   col *= 1.-smoothstep(.4,.98,length(vv))*uK2.z;
   col = col/(1.+col*.3)*1.14;
@@ -138,7 +141,7 @@ const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
 gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,-1,1,1,1]), gl.STATIC_DRAW);
 const ap = gl.getAttribLocation(pg,'p'); gl.enableVertexAttribArray(ap); gl.vertexAttribPointer(ap,2,gl.FLOAT,false,0,0);
 const U = n => gl.getUniformLocation(pg,n);
-const u = {W:U('uW'),Fl:U('uFl'),K1:U('uK1'),K2:U('uK2'),B:U('uB'),N:U('uN'),G:U('uG'),R:U('uR'),Res:U('uRes'),Rect:U('uRect'),L:U('uL'),I:U('uI'),T:U('uT'),P:U('uP'),Sw:U('uSw'),Sd:U('uSd'),M:U('uM'),F:U('uF'),Z:U('uZ')};
+const u = {Fd:U('uFd'),W:U('uW'),Fl:U('uFl'),K1:U('uK1'),K2:U('uK2'),B:U('uB'),N:U('uN'),G:U('uG'),R:U('uR'),Res:U('uRes'),Rect:U('uRect'),L:U('uL'),I:U('uI'),T:U('uT'),P:U('uP'),Sw:U('uSw'),Sd:U('uSd'),M:U('uM'),F:U('uF'),Z:U('uZ')};
 gl.uniform1i(u.B,0); gl.uniform1i(u.N,1); gl.uniform1i(u.G,2); gl.uniform1i(u.R,3); gl.uniform1i(u.W,4);
 /* looks: [photo gamma, bloom, halation, grain], [blade, beam, vignette, contrast] */
 const LOOKS = {
@@ -168,6 +171,9 @@ const plates = [];
 for(let i=1;i<=N_INST;i++) for(const v of 'ABCDE') plates.push(String(i).padStart(2,'0')+v);
 
 const cache = new Map();
+/* where each instrument actually sits in its photo: [centre y, bottom y], 0..1 */
+let LAYOUT = {};
+fetch('img/layout.json').then(r=>r.json()).then(j=>{LAYOUT=j;}).catch(()=>{});
 function loadImg(src){return new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=rej;im.src=src;});}
 /* decode off the main thread, then upload one texture per frame so nothing ever hitches */
 const upq = [];
@@ -217,9 +223,16 @@ let lastInput = 0;
 
 function rect(p){
   const W = cv.width, H = cv.height;
-  let s = W/p.w, w = W, h = p.h*s, x = 0, y = H-h;   // portrait: full width, bottom aligned (room for the clock)
+  let s = W/p.w, w = W, h = p.h*s, x = 0, y = H-h, fd = 0;
   if(h>H || W/H>.75){ s = H/p.h; h = H; w = p.w*s; x = (W-w)/2; y = 0; }
-  return {x,y,w,h,s};
+  else {
+    /* portrait: full width, the instrument itself centred a little below the middle of the screen */
+    const L = LAYOUT[p.id] || [.62, .95];
+    y = H*.52 - L[0]*h;
+    y = Math.min(y, H*.985 - L[1]*h);            // never cut the instrument at the screen bottom
+    fd = Math.min(Math.max((H-(y+h))/(H*.04), 0), 1);   // photo's bottom edge on screen: fade it out
+  }
+  return {x,y,w,h,s,fd};
 }
 
 function resize(){
@@ -356,6 +369,7 @@ function frame(now){
   if(p){
     const R = rect(p);
     gl.uniform4f(u.Rect, R.x, R.y, R.w, R.h);
+    gl.uniform1f(u.Fd, R.fd);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, p.b);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, p.n);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, p.g);
@@ -393,7 +407,7 @@ function frame(now){
     const expo = Math.pow(ease((introT-1.25)/1.9), 1.45);
     gl.uniform1f(u.I, expo);
   } else {
-    gl.uniform4f(u.Rect, -10, -10, 1, 1); gl.uniform1f(u.I, 0); gl.uniform3f(u.Sw, -1, 0, 0); gl.uniform2f(u.Sd, .55, .835); gl.uniform1f(u.M,0); gl.uniform1f(u.F,1); gl.uniform1f(u.Z,1); gl.uniform3f(u.Fl,-1,0,0);
+    gl.uniform4f(u.Rect, -10, -10, 1, 1); gl.uniform1f(u.I, 0); gl.uniform3f(u.Sw, -1, 0, 0); gl.uniform2f(u.Sd, .55, .835); gl.uniform1f(u.M,0); gl.uniform1f(u.F,1); gl.uniform1f(u.Z,1); gl.uniform3f(u.Fl,-1,0,0); gl.uniform1f(u.Fd,0);
   }
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   requestAnimationFrame(frame);

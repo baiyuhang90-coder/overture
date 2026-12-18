@@ -16,6 +16,7 @@ uniform float uM;       // 0 = photo lit from the left, 1 = photo lit from the r
 uniform float uF;       // focus: 0 soft, 1 sharp
 uniform float uZ;       // slow push-in
 uniform vec3 uFl;       // light flow along the contours: front, head, trail
+uniform float uFd;      // fade the photo's bottom edge when it sits above the screen bottom
 uniform vec4 uK1;       // look: photo gamma, bloom, halation, grain
 uniform vec4 uK2;       // look: blade, beam, vignette, contrast
 
@@ -87,6 +88,8 @@ void main(){
   col += bl;
   float hal = pow(gl0,2.2)*uK1.z*uI;
 
+  float fd = mix(1., smoothstep(1., .8, uv.y), uFd);
+  col *= fd; hal *= fd;
   vec2 vv = (pix/uRes-.5)*vec2(1.,1.15);
   col *= 1.-smoothstep(.4,.98,length(vv))*uK2.z;
   col = col/(1.+col*.3)*1.14;
