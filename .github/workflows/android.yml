@@ -1,16 +1,12 @@
 name: Android APK
+# Built by hand only (Actions → Run workflow): the published APK stays the same until a new release is wanted.
 on:
-  push:
-    branches: [main]
-    paths: ['android/**', 'img/**', '.github/workflows/android.yml']
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      HAS_KEY: ${{ secrets.HUSH_KEYSTORE_B64 != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -26,30 +22,19 @@ jobs:
         run: |
           mkdir -p android/app/src/main/assets/img
           cp img/*.jpg img/layout.json android/app/src/main/assets/img/
-      - name: Test build (direct, debug)
+      - name: Release build (signed with a key made for this build)
         working-directory: android
-        run: gradle --no-daemon assembleDirectDebug
-      - name: Release builds (only when the signing key is set up)
-        if: env.HAS_KEY == 'true'
-        working-directory: android
-        env:
-          HUSH_KEYSTORE_PW: ${{ secrets.HUSH_KEYSTORE_PW }}
         run: |
-          echo "${{ secrets.HUSH_KEYSTORE_B64 }}" | base64 -d > "$RUNNER_TEMP/hush.keystore"
-          HUSH_KEYSTORE="$RUNNER_TEMP/hush.keystore" gradle --no-daemon assembleDirectRelease bundlePlayRelease
-      - name: Collect
-        run: |
-          cp android/app/build/outputs/apk/direct/debug/app-direct-debug.apk Hush.apk
-          if [ -f android/app/build/outputs/apk/direct/release/app-direct-release.apk ]; then cp android/app/build/outputs/apk/direct/release/app-direct-release.apk Hush-release.apk; fi
-          if [ -f android/app/build/outputs/bundle/playRelease/app-play-release.aab ]; then cp android/app/build/outputs/bundle/playRelease/app-play-release.aab Hush-play.aab; fi
-          ls -la Hush*
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Hush
-          path: Hush*
-      - name: Publish the test APK to the android-latest release
+          PW=$(openssl rand -hex 16)
+          keytool -genkeypair -keystore "$RUNNER_TEMP/hush.keystore" -storepass "$PW" -keypass "$PW" -alias hush \
+            -keyalg RSA -keysize 2048 -validity 36500 -dname "CN=Bai Yuhang, O=Bai Yuhang, C=JP" >/dev/null 2>&1
+          HUSH_KEYSTORE="$RUNNER_TEMP/hush.keystore" HUSH_KEYSTORE_PW="$PW" gradle --no-daemon assembleDirectRelease
+          rm -f "$RUNNER_TEMP/hush.keystore"
+          cp app/build/outputs/apk/direct/release/app-direct-release.apk ../Hush.apk
+      - name: Publish to the android-latest release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view android-latest >/dev/null 2>&1 || gh release create android-latest --title "屏息 · Hush 安卓版" --notes "安卓动态壁纸，测试版。下载 Hush.apk 安装。" --prerelease
+          gh release view android-latest >/dev/null 2>&1 || gh release create android-latest --title "屏息 · Hush" --notes "屏息 · Hush 安卓版 1.0。创意、设计与开发：白宇航。" 
           gh release upload android-latest Hush.apk --clobber
+          gh release edit android-latest --title "屏息 · Hush 1.0" --notes "屏息 · Hush 安卓版 1.0。创意、设计与开发：白宇航。" --prerelease=false --latest || true

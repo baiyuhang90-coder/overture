@@ -117,6 +117,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             addView(label("调 整 位 置") { setAdjusting(true) })
             addView(label("设 为 壁 纸") { showGuide(true) })
+            addView(label("关 于") { showGuide(true) })
         }
         adjustBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -155,6 +156,8 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.BLACK)
             addView(view)
             addView(bar, bottom())
+            // the author's signature, always on the app screen (the wallpaper itself stays clean)
+            addView(serif(getString(R.string.sign), 9.5f, 70), FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = 28 })
             addView(adjustBar, bottom())
             addView(hint, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = 180 })
             addView(guide, FrameLayout.LayoutParams(-1, -1))
