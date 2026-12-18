@@ -34,7 +34,7 @@ const gl = cv.getContext('webgl', {antialias:false, alpha:false, premultipliedAl
 const VS = `attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}`;
 const FS = `
 precision highp float;
-uniform sampler2D uB, uN, uG, uR;
+uniform sampler2D uB, uN, uG, uR, uW;
 uniform vec2 uRes;      // canvas px
 uniform vec4 uRect;     // image rect in px (x,y from top,w,h)
 uniform vec3 uL;        // light dir, image space (x right, y down, z to viewer)
@@ -46,6 +46,7 @@ uniform vec2 uSd;       // sweep direction (unit)
 uniform float uM;       // 0 = photo lit from the left, 1 = photo lit from the right
 uniform float uF;       // focus: 0 soft, 1 sharp
 uniform float uZ;       // slow push-in
+uniform vec3 uFl;       // light flow along the contours: front, head, trail
 uniform vec4 uK1;       // look: photo gamma, bloom, halation, grain
 uniform vec4 uK2;       // look: blade, beam, vignette, contrast
 
@@ -95,8 +96,12 @@ void main(){
   float halo = exp(-pow((proj-uSw.x)/.16, 2.));
   float lit = max(bA, bB);
   float litP = pow(lit, .75);
-  col += uK2.x*uSw.y*(band*litP*2.1 + halo*lit*.28);
-  col += uK2.x*uSw.z*smoothstep(uSw.x+.02, uSw.x-.08, proj)*litP*.9;
+  /* light flowing along the instrument: a bright head runs down the edges, the contour stays lit behind it */
+  float wv = texture2D(uW, uv).r;
+  float head = exp(-pow((wv-uFl.x)/.065, 2.));
+  float trail = smoothstep(uFl.x+.01, uFl.x-.14, wv);
+  col += uK2.x*uFl.y*head*(litP*1.75 + pow(gl0,1.3)*.28);
+  col += uK2.x*uFl.z*trail*litP*.6*(1.-.6*uI);
 
   /* a beam of light through the haze, from the lamp toward the instrument */
   if(uK2.y>0.){
@@ -133,11 +138,12 @@ const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
 gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,-1,1,1,1]), gl.STATIC_DRAW);
 const ap = gl.getAttribLocation(pg,'p'); gl.enableVertexAttribArray(ap); gl.vertexAttribPointer(ap,2,gl.FLOAT,false,0,0);
 const U = n => gl.getUniformLocation(pg,n);
-const u = {K1:U('uK1'),K2:U('uK2'),B:U('uB'),N:U('uN'),G:U('uG'),R:U('uR'),Res:U('uRes'),Rect:U('uRect'),L:U('uL'),I:U('uI'),T:U('uT'),P:U('uP'),Sw:U('uSw'),Sd:U('uSd'),M:U('uM'),F:U('uF'),Z:U('uZ')};
-gl.uniform1i(u.B,0); gl.uniform1i(u.N,1); gl.uniform1i(u.G,2); gl.uniform1i(u.R,3);
+const u = {W:U('uW'),Fl:U('uFl'),K1:U('uK1'),K2:U('uK2'),B:U('uB'),N:U('uN'),G:U('uG'),R:U('uR'),Res:U('uRes'),Rect:U('uRect'),L:U('uL'),I:U('uI'),T:U('uT'),P:U('uP'),Sw:U('uSw'),Sd:U('uSd'),M:U('uM'),F:U('uF'),Z:U('uZ')};
+gl.uniform1i(u.B,0); gl.uniform1i(u.N,1); gl.uniform1i(u.G,2); gl.uniform1i(u.R,3); gl.uniform1i(u.W,4);
 /* looks: [photo gamma, bloom, halation, grain], [blade, beam, vignette, contrast] */
 const LOOKS = {
-  now:   [[1.0, .20, .07, .013],[1.0, 0.0, .50, 1.00]],
+  now:   [[1.04,.25, .10, .015],[1.0, 0.3, .52, 1.00]],
+  v04:   [[1.0, .20, .07, .013],[1.0, 0.0, .50, 1.00]],
   quiet: [[1.75,.04, .00, .006],[ .5, 0.0, .78, 1.18]],
   film:  [[1.1, .34, .16, .018],[ .9, 1.0, .55, 1.00]],
   photo: [[1.12,.09, .02, .008],[ 0.0,0.0, .58, 1.05]],
@@ -172,10 +178,10 @@ async function bm(src){
 }
 function load(id){
   if(!cache.has(id)) cache.set(id, (async()=>{
-    const [b,n,g,r] = await Promise.all(['_b','_n','_g','_r'].map(k=>bm('img/'+id+k+'.jpg')));
+    const [b,n,g,r,wf] = await Promise.all(['_b','_n','_g','_r','_w'].map(k=>bm('img/'+id+k+'.jpg')));
     const w = b.width||b.naturalWidth, h = b.height||b.naturalHeight;
-    const tb = await texLater(b), tn = await texLater(n), tg = await texLater(g), tr = await texLater(r);
-    return {id,w,h,b:tb,n:tn,g:tg,r:tr};
+    const tb = await texLater(b), tn = await texLater(n), tg = await texLater(g), tr = await texLater(r), tw = await texLater(wf);
+    return {id,w,h,b:tb,n:tn,g:tg,r:tr,w2:tw};
   })());
   return cache.get(id);
 }
@@ -323,8 +329,8 @@ function frame(now){
   }
 
   /* intro: the light swings in from the far side and the room exposes */
-  const ip = ease((introT-1.1)/(introDur-1.1));
-  const sx = -REST.x*1.2, sy = .9;
+  const ip = ease((introT-.9)/(introDur-.9));
+  const sx = REST.x-.3, sy = REST.y+.25;
   target.x = sx + (tx-sx)*ip; target.y = sy + (ty-sy)*ip;
   /* the lamp has a little weight: a spring, slightly under-damped */
   const kS = finger ? 90 : 38, cS = 2*Math.sqrt(kS)*.82;
@@ -353,37 +359,40 @@ function frame(now){
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, p.n);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, p.g);
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, p.r);
+    gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, p.w2);
     /* left/right light picks between the two photographs */
     const mx = Math.min(Math.max((lt.x+.75)/1.5,0),1);
     gl.uniform1f(u.M, mx*mx*(3-2*mx));
-    gl.uniform1f(u.F, ease((introT-.5)/2.2));
-    gl.uniform1f(u.Z, 1 + .05*(1-ease(introT/3.6)));
+    gl.uniform1f(u.F, ease((introT-.4)/2.4));
+    gl.uniform1f(u.Z, 1 + .04*(1-ease(introT/3.8)));
 
-    /* the reveal: black -> one blade of light draws the contour -> the body fills in */
+    /* the reveal: black -> a point of light ignites -> it runs along the contours -> the body fills in */
     const sw = [ -1, 0, 0 ];
-    const a = (introT-.35)/1.45;
-    if(a>-0.01 && a<1.05){
-      const e = a<.5 ? 2*a*a : 1-Math.pow(-2*a+2,2)/2;      // ease in-out
-      sw[0] = -.18 + 1.5*e;
-      sw[1] = Math.sin(Math.PI*Math.min(Math.max(a,0),1))*1.15;
+    const fl = [ -1, 0, 0 ];
+    const sine = x=>{x=Math.min(Math.max(x,0),1);return .5-.5*Math.cos(Math.PI*x);};
+    const fp = (introT-.3)/2.0;
+    if(fp>-.05 && fp<1.2){
+      fl[0] = -.07 + 1.16*sine(fp);
+      fl[1] = sine((introT-.3)/.45) * (1-sine((introT-1.7)/.8));
+      fl[2] = .85*sine((introT-.45)/.6) * (1-sine((introT-2.1)/1.1));
     }
-    sw[2] = Math.min(Math.max((introT-.5)/1.,0),1) * (1-Math.min(Math.max((introT-2.2)/1.2,0),1)) * .7;
-    /* when nobody touches it, a quiet sweep passes now and then */
-    if(introT>introDur && now-lastInput>4000){
+    /* when nobody touches it, light runs along the instrument again now and then, very softly */
+    if(introT>introDur+1 && now-lastInput>4000){
       if(idleSweepT<0 && t>nextIdleSweep){ idleSweepT = 0; }
     }
     if(idleSweepT>=0){
       idleSweepT += dt;
-      const b2 = idleSweepT/2.6;
-      if(b2>=1){ idleSweepT = -1; nextIdleSweep = t + 9 + Math.random()*6; }
-      else { const e2 = b2<.5 ? 2*b2*b2 : 1-Math.pow(-2*b2+2,2)/2; sw[0] = -.18+1.5*e2; sw[1] = Math.sin(Math.PI*b2)*.38; }
+      const b2 = idleSweepT/3.4;
+      if(b2>=1){ idleSweepT = -1; nextIdleSweep = t + 10 + Math.random()*6; }
+      else { fl[0] = -.07 + 1.16*sine(b2); fl[1] = .32*Math.sin(Math.PI*b2); fl[2] = 0; }
     }
+    gl.uniform3f(u.Fl, fl[0], fl[1], fl[2]);
     gl.uniform3f(u.Sw, sw[0], sw[1], sw[2]);
     gl.uniform2f(u.Sd, .55, .835);
-    const expo = Math.pow(ease((introT-1.15)/1.9), 1.5);
+    const expo = Math.pow(ease((introT-1.25)/1.9), 1.45);
     gl.uniform1f(u.I, expo);
   } else {
-    gl.uniform4f(u.Rect, -10, -10, 1, 1); gl.uniform1f(u.I, 0); gl.uniform3f(u.Sw, -1, 0, 0); gl.uniform2f(u.Sd, .55, .835); gl.uniform1f(u.M,0); gl.uniform1f(u.F,1); gl.uniform1f(u.Z,1);
+    gl.uniform4f(u.Rect, -10, -10, 1, 1); gl.uniform1f(u.I, 0); gl.uniform3f(u.Sw, -1, 0, 0); gl.uniform2f(u.Sd, .55, .835); gl.uniform1f(u.M,0); gl.uniform1f(u.F,1); gl.uniform1f(u.Z,1); gl.uniform3f(u.Fl,-1,0,0);
   }
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   requestAnimationFrame(frame);
