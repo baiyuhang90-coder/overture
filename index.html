@@ -294,6 +294,7 @@ async function go(step){
   const id = nextId(step);
   const p = await load(id);
   prev = cur; cur = p; fade = 0; introT = 0;
+  idleSweepT = -1; nextIdleSweep = (performance.now()-t0)/1000 + 12 + Math.random()*5;   /* no idle sweep right after the reveal */
   tilt0 = tilt;                       // re-centre the tilt where the hand is now
   preloaded = false;                  // the next one loads only after this reveal has finished
   switching = false;
@@ -371,7 +372,7 @@ function frame(now){
     const fl = [ -1, 0, 0 ];
     const sine = x=>{x=Math.min(Math.max(x,0),1);return .5-.5*Math.cos(Math.PI*x);};
     const fp = (introT-.3)/2.0;
-    if(fp>-.05 && fp<1.2){
+    if(fp>-.05 && introT<3.5){   /* run until every envelope has reached zero — cutting it early made the light jump */
       fl[0] = -.07 + 1.16*sine(fp);
       fl[1] = sine((introT-.3)/.45) * (1-sine((introT-1.7)/.8));
       fl[2] = .85*sine((introT-.45)/.6) * (1-sine((introT-2.1)/1.1));
