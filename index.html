@@ -46,6 +46,8 @@ uniform vec2 uSd;       // sweep direction (unit)
 uniform float uM;       // 0 = photo lit from the left, 1 = photo lit from the right
 uniform float uF;       // focus: 0 soft, 1 sharp
 uniform float uZ;       // slow push-in
+uniform vec4 uK1;       // look: photo gamma, bloom, halation, grain
+uniform vec4 uK2;       // look: blade, beam, vignette, contrast
 
 float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 vec2 toUV(vec2 pix){ return (pix-uRect.xy)/uRect.zw; }
@@ -72,6 +74,7 @@ void main(){
   float m = smoothstep(0.,1.,uM);
   float photo = mix(bA, bB, m) * (1. + .3*sin(3.14159*m));
   photo = mix(gl0*.85, photo, uF);                 /* focus pull */
+  photo = pow(max(photo,0.), uK1.x) * (1. + (uK1.x-1.)*.6);
   float body = smoothstep(.02,.2,photo);
 
   /* a whisper of computed shading only for up/down, so the photo stays a photo */
@@ -92,19 +95,30 @@ void main(){
   float halo = exp(-pow((proj-uSw.x)/.16, 2.));
   float lit = max(bA, bB);
   float litP = pow(lit, .75);
-  col += uSw.y*(band*litP*2.1 + halo*lit*.28);
-  col += uSw.z*smoothstep(uSw.x+.02, uSw.x-.08, proj)*litP*.9;
+  col += uK2.x*uSw.y*(band*litP*2.1 + halo*lit*.28);
+  col += uK2.x*uSw.z*smoothstep(uSw.x+.02, uSw.x-.08, proj)*litP*.9;
+
+  /* a beam of light through the haze, from the lamp toward the instrument */
+  if(uK2.y>0.){
+    vec2 lpos = uRect.xy + uRect.zw*vec2(.5,.55) + ld*vec2(uRect.z*1.1, uRect.w*.75);
+    vec2 dv = (lpos-pix)/14.;
+    float shf = 0., wv = 1.; vec2 q = pix;
+    for(int i=0;i<14;i++){ q += dv; vec2 u2 = toUV(q); shf += texture2D(uG,u2).r*inside(u2)*wv; wv *= .88; }
+    float cone = smoothstep(.0,.9, dot(normalize(pix-lpos), -ld));
+    col += uK2.y*(shf*.007 + pow(cone,14.)*.09*smoothstep(.0,.35,length(pix-lpos)/uRes.y))*uI;
+  }
 
   /* bloom + a faint warm halation around the brightest edges, like film */
-  float bl = pow(gl0,1.6)*.2*mix(.3,1.1,pool)*uI;
+  float bl = pow(gl0,1.6)*uK1.y*mix(.3,1.1,pool)*uI;
   col += bl;
-  float hal = pow(gl0,2.2)*.07*uI;
+  float hal = pow(gl0,2.2)*uK1.z*uI;
 
   vec2 vv = (pix/uRes-.5)*vec2(1.,1.15);
-  col *= 1.-smoothstep(.4,.98,length(vv))*.5;
+  col *= 1.-smoothstep(.4,.98,length(vv))*uK2.z;
   col = col/(1.+col*.3)*1.14;
+  col = pow(max(col,0.), uK2.w);
   col = .012 + col*.988;
-  col += (hash(pix + fract(uT*7.3)*91.)-.5)*.013;
+  col += (hash(pix + fract(uT*7.3)*91.)-.5)*uK1.w;
   vec3 c3 = mix(vec3(col*.96, col*.985, col*1.035), vec3(col*1.02, col, col*.97), smoothstep(.3,.9,col));
   c3 += vec3(1.,.82,.7)*hal;
   gl_FragColor = vec4(clamp(c3,0.,1.),1.);
@@ -119,8 +133,18 @@ const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
 gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,-1,1,1,1]), gl.STATIC_DRAW);
 const ap = gl.getAttribLocation(pg,'p'); gl.enableVertexAttribArray(ap); gl.vertexAttribPointer(ap,2,gl.FLOAT,false,0,0);
 const U = n => gl.getUniformLocation(pg,n);
-const u = {B:U('uB'),N:U('uN'),G:U('uG'),R:U('uR'),Res:U('uRes'),Rect:U('uRect'),L:U('uL'),I:U('uI'),T:U('uT'),P:U('uP'),Sw:U('uSw'),Sd:U('uSd'),M:U('uM'),F:U('uF'),Z:U('uZ')};
+const u = {K1:U('uK1'),K2:U('uK2'),B:U('uB'),N:U('uN'),G:U('uG'),R:U('uR'),Res:U('uRes'),Rect:U('uRect'),L:U('uL'),I:U('uI'),T:U('uT'),P:U('uP'),Sw:U('uSw'),Sd:U('uSd'),M:U('uM'),F:U('uF'),Z:U('uZ')};
 gl.uniform1i(u.B,0); gl.uniform1i(u.N,1); gl.uniform1i(u.G,2); gl.uniform1i(u.R,3);
+/* looks: [photo gamma, bloom, halation, grain], [blade, beam, vignette, contrast] */
+const LOOKS = {
+  now:   [[1.0, .20, .07, .013],[1.0, 0.0, .50, 1.00]],
+  quiet: [[1.75,.04, .00, .006],[ .5, 0.0, .78, 1.18]],
+  film:  [[1.1, .34, .16, .018],[ .9, 1.0, .55, 1.00]],
+  photo: [[1.12,.09, .02, .008],[ 0.0,0.0, .58, 1.05]],
+};
+let look = LOOKS[new URLSearchParams(location.search).get('look')] || LOOKS.now;
+const setLook = k=>{ look = LOOKS[k]||look; gl.uniform4fv(u.K1, look[0]); gl.uniform4fv(u.K2, look[1]); };
+setLook(new URLSearchParams(location.search).get('look')||'now');
 
 function tex(img){
   const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,t);
@@ -139,8 +163,20 @@ for(let i=1;i<=N_INST;i++) for(const v of 'ABC') plates.push(String(i).padStart(
 
 const cache = new Map();
 function loadImg(src){return new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=rej;im.src=src;});}
+/* decode off the main thread, then upload one texture per frame so nothing ever hitches */
+const upq = [];
+const texLater = img => new Promise(res=>upq.push(()=>res(tex(img))));
+async function bm(src){
+  try{ const r = await fetch(src); return await createImageBitmap(await r.blob()); }
+  catch(_){ return await loadImg(src); }
+}
 function load(id){
-  if(!cache.has(id)) cache.set(id, Promise.all([loadImg('img/'+id+'_b.jpg'),loadImg('img/'+id+'_n.jpg'),loadImg('img/'+id+'_g.jpg'),loadImg('img/'+id+'_r.jpg')]).then(([b,n,g,r])=>({id,w:b.naturalWidth,h:b.naturalHeight,b:tex(b),n:tex(n),g:tex(g),r:tex(r)})));
+  if(!cache.has(id)) cache.set(id, (async()=>{
+    const [b,n,g,r] = await Promise.all(['_b','_n','_g','_r'].map(k=>bm('img/'+id+k+'.jpg')));
+    const w = b.width||b.naturalWidth, h = b.height||b.naturalHeight;
+    const tb = await texLater(b), tn = await texLater(n), tg = await texLater(g), tr = await texLater(r);
+    return {id,w,h,b:tb,n:tn,g:tg,r:tr};
+  })());
   return cache.get(id);
 }
 
@@ -242,7 +278,7 @@ cv.addEventListener('pointerleave', e=>{ if(e.pointerType==='mouse' && !down) fi
 addEventListener('keydown', e=>{ if(e.key==='ArrowRight'||e.key===' ') go(1); if(e.key==='ArrowLeft') go(-1); });
 
 /* ---------- sequencing ---------- */
-let started = false, switching = false;
+let started = false, switching = false, preloaded = false;
 async function start(){
   if(started) return; started = true;
   hint.classList.remove('on');
@@ -253,7 +289,7 @@ async function go(step){
   const p = await load(id);
   prev = cur; cur = p; fade = 0; introT = 0;
   tilt0 = tilt;                       // re-centre the tilt where the hand is now
-  const n = peekNext(); if(n) load(n);
+  preloaded = false;                  // the next one loads only after this reveal has finished
   switching = false;
 }
 
@@ -265,6 +301,8 @@ function frame(now){
   const dt = Math.min((now-tPrev)/1000, .05); tPrev = now;
   const t = (now-t0)/1000;
   introT += (window.__freeze?0:dt); fade = Math.min(1, fade+dt/1.1);
+  if(upq.length) upq.shift()();
+  if(!preloaded && introT > introDur + .8){ preloaded = true; const n = peekNext(); if(n) load(n); }
 
   /* where the light wants to be */
   let tx = REST.x, ty = REST.y;
@@ -358,7 +396,7 @@ go(1).then(()=>{ setTimeout(()=>{ if(!started) hint.classList.add('on'); }, 4200
 requestAnimationFrame(frame);
 
 /* test hook: freeze light for stills */
-window.__xu = {set:(x,y)=>{REST.x=x;REST.y=y;lastInput=performance.now();}, show:async id=>{const p=await load(id);cur=p;introT=99;}, at:(id,tt)=>load(id).then(p=>{cur=p;introT=tt;}), gl};
+window.__xu = {look:k=>setLook(k), set:(x,y)=>{REST.x=x;REST.y=y;lastInput=performance.now();}, show:async id=>{const p=await load(id);cur=p;introT=99;}, at:(id,tt)=>load(id).then(p=>{cur=p;introT=tt;}), gl};
 }
 </script>
 </body>
