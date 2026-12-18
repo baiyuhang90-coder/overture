@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>屏息 · Hush — 白宇航</title>
+<meta name="description" content="屏息 · Hush：拿起手机的第一眼，暗场里亮起一件乐器。安卓动态锁屏壁纸。设计与开发：白宇航。">
+<meta name="author" content="白宇航 Bai Yuhang">
+<meta name="copyright" content="© 2026 白宇航 Bai Yuhang">
+<meta name="theme-color" content="#000000">
+<meta property="og:title" content="屏息 · Hush">
+<meta property="og:description" content="拿起手机的第一眼，暗场里亮起一件乐器。设计与开发：白宇航">
+<meta property="og:image" content="https://baiyuhang90-coder.github.io/overture/hush/icon.png">
+<link rel="icon" href="icon.png">
+<style>
+:root{--fg:#e3e6ee;--dim:rgba(227,230,238,.55);--faint:rgba(227,230,238,.28);--line:rgba(227,230,238,.12)}
+*{box-sizing:border-box}
+html,body{margin:0;background:#000;color:var(--fg);font-family:"Noto Serif SC","Songti SC","STSong","Hiragino Mincho ProN","Yu Mincho",serif;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+.wrap{max-width:1080px;margin:0 auto;padding:0 28px}
+section{padding:110px 0;border-top:1px solid var(--line)}
+section:first-of-type{border-top:0}
+.k{font-size:11px;letter-spacing:.5em;color:var(--faint);text-transform:uppercase}
+
+/* hero */
+.hero{min-height:100vh;display:grid;grid-template-columns:1fr 360px;gap:72px;align-items:center;padding:72px 0}
+.hero h1{font-weight:400;font-size:64px;letter-spacing:.5em;margin:0 0 6px;line-height:1.1}
+.hero .en{font-size:13px;letter-spacing:1.1em;color:var(--dim);margin-bottom:44px}
+.hero p{font-size:16px;line-height:2.1;color:var(--dim);margin:0 0 44px;max-width:30em}
+.btns{display:flex;flex-wrap:wrap;gap:14px;margin-bottom:22px}
+.btn{display:inline-block;text-decoration:none;font-size:13px;letter-spacing:.32em;padding:16px 30px;border:1px solid rgba(227,230,238,.4);transition:background .3s,color .3s}
+.btn.main{background:var(--fg);color:#000;border-color:var(--fg)}
+.btn:hover{background:var(--fg);color:#000}
+.small{font-size:11.5px;letter-spacing:.12em;color:var(--faint);line-height:1.9}
+
+.phone{position:relative;width:360px;height:760px;border-radius:52px;padding:12px;background:#0c0c0e;box-shadow:0 0 0 1px #222,0 0 120px rgba(200,210,230,.06)}
+.phone iframe{width:100%;height:100%;border:0;border-radius:42px;background:#000;display:block}
+.phone .cap{position:absolute;left:0;right:0;bottom:-38px;text-align:center}
+
+/* idea */
+.idea{display:grid;grid-template-columns:1fr 1fr;gap:80px}
+.idea h2{font-weight:400;font-size:28px;letter-spacing:.4em;margin:18px 0 28px}
+.idea p{font-size:15px;line-height:2.2;color:var(--dim);margin:0 0 18px}
+
+/* gallery */
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:10px;margin-top:40px}
+.grid figure{margin:0}
+.grid img{width:100%;aspect-ratio:941/1672;object-fit:cover;display:block;filter:brightness(1.05);transition:filter .5s}
+.grid figure:hover img{filter:brightness(1.35)}
+.grid figcaption{font-size:11px;letter-spacing:.3em;color:var(--faint);text-align:center;margin-top:10px}
+
+/* steps */
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:80px}
+ol{margin:24px 0 0;padding-left:1.4em;line-height:2.2;color:var(--dim);font-size:14.5px}
+ol li{padding-left:.4em}
+h3{font-weight:400;font-size:19px;letter-spacing:.35em;margin:16px 0 0}
+
+/* privacy */
+.priv{display:grid;grid-template-columns:repeat(3,1fr);gap:48px;margin-top:36px}
+.priv h4{font-weight:400;font-size:13px;letter-spacing:.3em;margin:0 0 14px;color:var(--fg)}
+.priv p{font-size:13px;line-height:2;color:var(--dim);margin:0 0 10px}
+
+footer{border-top:1px solid var(--line);padding:56px 0 72px;text-align:center}
+footer .who{font-size:15px;letter-spacing:.6em;margin-bottom:10px}
+footer .small{letter-spacing:.2em}
+
+@media (max-width:900px){
+  .hero{grid-template-columns:1fr;gap:56px;padding:64px 0 96px;text-align:center}
+  .hero p{margin-left:auto;margin-right:auto}
+  .btns{justify-content:center}
+  .phone{margin:0 auto;width:300px;height:634px;border-radius:44px}
+  .phone iframe{border-radius:34px}
+  .hero h1{font-size:46px}
+  .idea,.cols,.priv{grid-template-columns:1fr;gap:44px}
+  .grid{grid-template-columns:repeat(4,1fr)}
+  section{padding:80px 0}
+}
+@media (max-width:480px){ .grid{grid-template-columns:repeat(3,1fr)} .hero h1{font-size:40px;letter-spacing:.4em} }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+<section class="hero">
+  <div>
+    <div class="k">Android Live Wallpaper</div>
+    <h1 style="margin-top:26px">屏 息</h1>
+    <div class="en">HUSH</div>
+    <p>拿起手机的第一眼，暗场里亮起一件乐器。<br>一点光从它身上燃起，顺着轮廓流过全身。<br>倾斜手机，光跟着你走。没有声音，只有光。</p>
+    <div class="btns">
+      <a class="btn main" href="https://github.com/baiyuhang90-coder/overture/releases/download/android-latest/Hush.apk">下 载 安 卓 版</a>
+      <a class="btn" href="../">在 浏 览 器 里 看</a>
+    </div>
+    <div class="small">Android 8 及以上 · 约 50 MB · 不联网 · 不收集任何数据<br>iPhone：用 Safari 打开「在浏览器里看」，分享 → 添加到主屏幕</div>
+  </div>
+  <div class="phone">
+    <iframe src="../?embed=1" title="屏息 · Hush 实时演示" allow="accelerometer; gyroscope"></iframe>
+    <div class="cap small">实时演示 · 鼠标或手指移动光</div>
+  </div>
+</section>
+
+<section class="idea">
+  <div>
+    <div class="k">Concept</div>
+    <h2>屏 息</h2>
+    <p>「屏」是屏幕。「屏息」，是第一个音响起之前，整个音乐厅屏住呼吸的那一刻。</p>
+    <p>每一次点亮手机，都是一次这样的时刻：一件管弦乐器从黑暗里显现，只被一道轮廓光勾出来。</p>
+  </div>
+  <div>
+    <div class="k">The Orchestra</div>
+    <h2>十 四 件</h2>
+    <p>小提琴、大提琴、低音提琴、长笛、双簧管、单簧管、大管、圆号、小号、长号、大号、定音鼓、竖琴、钢琴。</p>
+    <p>每件五个机位，共七十幅。每一幅都有两种真实布光，光源随你的手在两侧之间移动。</p>
+  </div>
+</section>
+
+<section>
+  <div class="k">Gallery</div>
+  <div class="grid">
+    <figure><img src="g/01A.jpg" alt="小提琴" loading="lazy"><figcaption>小提琴</figcaption></figure>
+    <figure><img src="g/02D.jpg" alt="大提琴" loading="lazy"><figcaption>大提琴</figcaption></figure>
+    <figure><img src="g/03B.jpg" alt="低音提琴" loading="lazy"><figcaption>低音提琴</figcaption></figure>
+    <figure><img src="g/04E.jpg" alt="长笛" loading="lazy"><figcaption>长笛</figcaption></figure>
+    <figure><img src="g/05A.jpg" alt="双簧管" loading="lazy"><figcaption>双簧管</figcaption></figure>
+    <figure><img src="g/06C.jpg" alt="单簧管" loading="lazy"><figcaption>单簧管</figcaption></figure>
+    <figure><img src="g/07B.jpg" alt="大管" loading="lazy"><figcaption>大管</figcaption></figure>
+    <figure><img src="g/08E.jpg" alt="圆号" loading="lazy"><figcaption>圆号</figcaption></figure>
+    <figure><img src="g/09A.jpg" alt="小号" loading="lazy"><figcaption>小号</figcaption></figure>
+    <figure><img src="g/10C.jpg" alt="长号" loading="lazy"><figcaption>长号</figcaption></figure>
+    <figure><img src="g/11B.jpg" alt="大号" loading="lazy"><figcaption>大号</figcaption></figure>
+    <figure><img src="g/12A.jpg" alt="定音鼓" loading="lazy"><figcaption>定音鼓</figcaption></figure>
+    <figure><img src="g/13E.jpg" alt="竖琴" loading="lazy"><figcaption>竖琴</figcaption></figure>
+    <figure><img src="g/14D.jpg" alt="钢琴" loading="lazy"><figcaption>钢琴</figcaption></figure>
+  </div>
+</section>
+
+<section class="cols">
+  <div>
+    <div class="k">Install</div>
+    <h3>安 卓 安 装</h3>
+    <ol>
+      <li>点上方「下载安卓版」，下载 Hush.apk。</li>
+      <li>打开文件安装。若提示「未知来源」或安全检查，选允许 / 继续安装。</li>
+      <li>打开「屏息」，点「一键完成」，按提示逐项允许。</li>
+      <li>锁屏，再点亮。</li>
+    </ol>
+  </div>
+  <div>
+    <div class="k">Make it yours</div>
+    <h3>调 整 位 置</h3>
+    <ol>
+      <li>在 App 里点「调整位置」。</li>
+      <li>上下拖动改变高度，双指缩放改变大小。</li>
+      <li>点「完成」，锁屏会按你的设置显示。</li>
+    </ol>
+  </div>
+</section>
+
+<section id="privacy">
+  <div class="k">Privacy</div>
+  <div class="priv">
+    <div>
+      <h4>隐 私 政 策</h4>
+      <p>「屏息 · Hush」不联网，不收集、不储存、不上传任何个人信息，没有广告，也没有第三方统计。</p>
+      <p>手机的方向传感器只在本机使用，用来移动画面中的光，数据不离开设备。你调整的画面位置只保存在手机本地。</p>
+      <p>更新日期：2026 年 12 月</p>
+    </div>
+    <div>
+      <h4>PRIVACY POLICY</h4>
+      <p>Hush does not connect to the internet. It collects, stores and sends no personal data, shows no ads and uses no third-party analytics.</p>
+      <p>The motion sensor is read on the device only, to move the light in the picture; the data never leaves the phone. The placement you choose is stored locally.</p>
+      <p>Last updated: December 2026</p>
+    </div>
+    <div>
+      <h4>プライバシーポリシー</h4>
+      <p>「屏息 · Hush」はインターネットに接続せず、個人情報を収集・保存・送信しません。広告や第三者の解析ツールもありません。</p>
+      <p>モーションセンサーは画面の光を動かすためだけに端末内で使われ、データが端末の外に出ることはありません。</p>
+      <p>最終更新：2026 年 12 月</p>
+    </div>
+  </div>
+</section>
+</div>
+
+<footer>
+  <div class="who">设计 · 开发　白 宇 航</div>
+  <div class="small">Designed and developed by Bai Yuhang<br>© 2026 白宇航　保留所有权利 · All rights reserved</div>
+</footer>
+
+</body>
+</html>

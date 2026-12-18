@@ -2,8 +2,10 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<meta name="author" content="白宇航 Bai Yuhang">
+<meta name="copyright" content="© 2026 白宇航 Bai Yuhang">
 <title>屏息 · Hush</title>
-<meta name="claude:search" content="序 · Overture is a dark, silent light-art viewer for orchestral instruments. Each time it opens, one instrument appears out of black and a single rim light slides across it; tilting the phone or dragging a finger moves the light over strings, brass and keys. Black-and-white, film grain, haze, like a moving still-life photograph.">
+<meta name="claude:search" content="屏息 · Hush, by Bai Yuhang, is a dark, silent light-art viewer for orchestral instruments. Each time it opens, one instrument appears out of black and a single rim light slides across it; tilting the phone or dragging a finger moves the light over strings, brass and keys. Black-and-white, film grain, haze, like a moving still-life photograph.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -416,6 +418,9 @@ function frame(now){
 /* every time the screen lights up again, a new instrument is revealed */
 document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible' && cur){ go(1); } });
 order = shuffle(); pos = -1;
+/* ?embed=1 (the download page): no hint, a new instrument every few seconds */
+const EMBED = new URLSearchParams(location.search).has('embed');
+if(EMBED){ started = true; setInterval(()=>{ if(!document.hidden) go(1); }, 9000); }
 go(1).then(()=>{ setTimeout(()=>{ if(!started) hint.classList.add('on'); }, 4200); });
 requestAnimationFrame(frame);
 

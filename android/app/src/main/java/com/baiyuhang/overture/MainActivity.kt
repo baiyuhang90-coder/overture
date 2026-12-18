@@ -146,6 +146,7 @@ class MainActivity : Activity() {
             addView(status, LinearLayout.LayoutParams(-2, -2).apply { topMargin = 18 })
             addView(allBtn, LinearLayout.LayoutParams(-2, -2).apply { topMargin = 30 })
             addView(label("稍 后") { Prefs.setGuideDone(this@MainActivity); showGuide(false) })
+            addView(serif(getString(R.string.credits), 10f, 95), LinearLayout.LayoutParams(-2, -2).apply { topMargin = 36 })
             visibility = View.GONE
         }
 
