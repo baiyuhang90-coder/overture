@@ -165,7 +165,7 @@ function tex(img){
 /* ---------- the orchestra ---------- */
 const N_INST = 14;
 const plates = [];
-for(let i=1;i<=N_INST;i++) for(const v of 'ABC') plates.push(String(i).padStart(2,'0')+v);
+for(let i=1;i<=N_INST;i++) for(const v of 'ABCDE') plates.push(String(i).padStart(2,'0')+v);
 
 const cache = new Map();
 function loadImg(src){return new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=rej;im.src=src;});}
