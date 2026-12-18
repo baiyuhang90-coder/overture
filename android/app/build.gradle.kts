@@ -8,11 +8,11 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.baiyuhang.overture"
+        applicationId = "com.baiyuhang.hush"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.5"
+        versionCode = 3
+        versionName = "0.7"
     }
 
     buildTypes {

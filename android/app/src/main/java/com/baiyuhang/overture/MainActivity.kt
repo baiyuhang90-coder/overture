@@ -5,6 +5,8 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.opengl.GLSurfaceView
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.GestureDetector
 import android.view.Gravity
 import android.view.MotionEvent
@@ -17,8 +19,9 @@ import android.widget.TextView
 import kotlin.math.abs
 
 /**
- * Open the app: the same light, full screen.
- * Bottom: 调整位置 (drag up/down, pinch to resize — the wallpaper uses the same placement) and 设为壁纸.
+ * 屏息 · Hush — the app screen: the same light, full screen.
+ * First run: a short list of what the phone must allow, done one after another with 一键完成.
+ * Bottom: 调整位置 (drag / pinch, shared with the wallpaper) and 设为壁纸 (opens the list again).
  */
 class MainActivity : Activity() {
     private lateinit var view: GLSurfaceView
@@ -27,23 +30,34 @@ class MainActivity : Activity() {
     private lateinit var bar: LinearLayout
     private lateinit var adjustBar: LinearLayout
     private lateinit var hint: TextView
-    private var adjusting = false
     private lateinit var guide: LinearLayout
-    private lateinit var gStatus: TextView
-    private lateinit var gSet: TextView
-    private lateinit var gBrand: TextView
-    private lateinit var gBrandNote: TextView
+    private lateinit var rows: LinearLayout
+    private lateinit var status: TextView
+    private lateinit var allBtn: TextView
+    private val ui = Handler(Looper.getMainLooper())
+
+    private var adjusting = false
     private var lastY = 0f
 
-    private fun label(s: String, onClick: () -> Unit) = TextView(this).apply {
-        text = s
-        setTextColor(Color.argb(150, 220, 225, 235))
-        textSize = 12f
+    private lateinit var steps: List<Guide.Step>
+    private val visited = HashSet<String>()     // steps the system cannot report on: opened = done
+    private val attempted = HashSet<String>()   // tried during this 一键完成 run
+    private var auto = false
+    private var resumed = false
+    private var pausedSinceLaunch = false
+    private var launchToken = 0
+    private var wallpaperUnreachable = false
+
+    private fun serif(t: String, size: Float, alpha: Int) = TextView(this).apply {
+        text = t; textSize = size; gravity = Gravity.CENTER
+        setTextColor(Color.argb(alpha, 225, 228, 236))
         typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
-        letterSpacing = .2f
-        setPadding(44, 36, 44, 36)
-        setOnClickListener { onClick() }
+        letterSpacing = .18f; setLineSpacing(0f, 1.5f)
     }
+    private fun label(s: String, onClick: () -> Unit) = serif(s, 12f, 160).apply {
+        setPadding(44, 36, 44, 36); setOnClickListener { onClick() }
+    }
+    private fun spaced(s: String) = s.toCharArray().joinToString(" ")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,7 +76,7 @@ class MainActivity : Activity() {
         }
         tilt = Tilt(this) { g, b -> renderer.onTilt(g, b) }
 
-        // normal: double tap or a fast sideways flick = next instrument; holding a finger moves the light
+        // normal: double tap or a fast sideways flick = next instrument; a held finger moves the light
         val gd = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDoubleTap(e: MotionEvent): Boolean { if (!adjusting) renderer.next(1); return true }
             override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
@@ -72,7 +86,7 @@ class MainActivity : Activity() {
                 return false
             }
         })
-        // adjusting: pinch = size
+        // adjusting: drag = position, pinch = size
         val sg = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
             override fun onScale(d: ScaleGestureDetector): Boolean {
                 renderer.userScale = (renderer.userScale * d.scaleFactor).coerceIn(1f, 1.5f); return true
@@ -108,61 +122,99 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             visibility = View.GONE
             addView(label("复 原") { renderer.userOffset = 0f; renderer.userScale = 1f })
-            addView(label("完 成") {
-                Prefs.save(this@MainActivity, renderer.userOffset, renderer.userScale)
-                setAdjusting(false)
-            })
+            addView(label("完 成") { Prefs.save(this@MainActivity, renderer.userOffset, renderer.userScale); setAdjusting(false) })
         }
-        hint = TextView(this).apply {
-            text = "上下拖动 · 调整位置\n双指缩放 · 调整大小"
-            setTextColor(Color.argb(120, 220, 225, 235))
-            textSize = 12f
-            gravity = Gravity.CENTER
-            typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
-            letterSpacing = .2f
-            setLineSpacing(0f, 1.6f)
-            visibility = View.GONE
-        }
-        val bottom = { FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
-            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = 64 } }
-        // ---------- first run: everything needed, in one place ----------
-        val brand = Guide.brandStep(this)
-        fun line(t: String, size: Float, alpha: Int) = TextView(this).apply {
-            text = t; textSize = size; gravity = Gravity.CENTER
-            setTextColor(Color.argb(alpha, 225, 228, 236))
-            typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
-            letterSpacing = .18f; setLineSpacing(0f, 1.5f)
-        }
-        gStatus = line("", 12f, 130)
-        gSet = label("一 键 设 为 壁 纸") { Guide.setWallpaper(this) }
-        gBrand = label(if (brand != null) "${brand.what.toCharArray().joinToString(" ")}" else "") { brand?.let { Guide.openBrandStep(this, it) } }
-        gBrandNote = line(if (brand != null) "${brand.brand}手机：打开后找到「序 · Overture」并开启\n这样手机重启后，壁纸也会一直在" else "", 11f, 100)
+        hint = serif("上下拖动 · 调整位置\n双指缩放 · 调整大小", 12f, 120).apply { visibility = View.GONE }
+
+        // ---------- the list of what the phone must allow ----------
+        steps = Guide.steps(this)
+        rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+        status = serif("", 11f, 120)
+        allBtn = label("一 键 完 成") {}
         guide = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setBackgroundColor(Color.argb(215, 0, 0, 0))
-            isClickable = true      // the light underneath does not react while this is open
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.argb(222, 0, 0, 0))
+            isClickable = true
             setPadding(48, 0, 48, 0)
-            addView(line("序 · Overture", 20f, 220), LinearLayout.LayoutParams(-2, -2).apply { topMargin = 0 })
-            addView(line("每次亮屏，暗场里亮起一件乐器\n倾斜手机，光跟着你走\n\n不需要任何权限", 12f, 140),
-                LinearLayout.LayoutParams(-2, -2).apply { topMargin = 36; bottomMargin = 56 })
-            addView(gStatus)
-            addView(gSet)
-            if (brand != null) { addView(gBrand, LinearLayout.LayoutParams(-2, -2).apply { topMargin = 24 }); addView(gBrandNote) }
-            addView(label("开 始") { Prefs.setGuideDone(this@MainActivity); showGuide(false) },
-                LinearLayout.LayoutParams(-2, -2).apply { topMargin = 56 })
+            addView(serif("屏 息", 24f, 225))
+            addView(serif("H U S H", 10f, 110), LinearLayout.LayoutParams(-2, -2).apply { topMargin = 8 })
+            addView(serif("每次亮屏，暗场里亮起一件乐器\n倾斜手机，光跟着你走", 12f, 140),
+                LinearLayout.LayoutParams(-2, -2).apply { topMargin = 40; bottomMargin = 40 })
+            addView(serif("为了让壁纸一直稳定运行，请允许以下几项", 11f, 110), LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = 18 })
+            addView(rows)
+            addView(status, LinearLayout.LayoutParams(-2, -2).apply { topMargin = 18 })
+            addView(allBtn, LinearLayout.LayoutParams(-2, -2).apply { topMargin = 30 })
+            addView(label("稍 后") { Prefs.setGuideDone(this@MainActivity); showGuide(false) })
             visibility = View.GONE
         }
-        val root = FrameLayout(this).apply {
+
+        val bottom = { FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = 64 } }
+        setContentView(FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
             addView(view)
             addView(bar, bottom())
             addView(adjustBar, bottom())
-            addView(hint, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = 180 })
-            addView(guide, FrameLayout.LayoutParams(-1, -1).apply { }.also { guide.gravity = Gravity.CENTER })
+            addView(hint, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = 180 })
+            addView(guide, FrameLayout.LayoutParams(-1, -1))
+        })
+    }
+
+    // ---------- steps ----------
+    private fun done(s: Guide.Step): Boolean = s.isDone?.invoke(this) ?: (s.key in visited)
+
+    private fun refreshRows() {
+        rows.removeAllViews()
+        for ((i, s) in steps.withIndex()) {
+            val d = done(s)
+            val row = serif("${if (d) "●" else "○"}   ${i + 1} · ${spaced(s.title)}", 13f, if (d) 120 else 215).apply {
+                setPadding(24, 22, 24, 4); setOnClickListener { auto = false; launch(s) }
+            }
+            val note = serif(if (d) "已完成" else s.note, 10f, if (d) 80 else 120).apply {
+                setPadding(24, 0, 24, 18); setOnClickListener { auto = false; launch(s) }
+            }
+            rows.addView(row); rows.addView(note)
         }
-        setContentView(root)
+        val all = steps.all { done(it) }
+        status.text = when {
+            all -> "全部完成。锁屏再点亮，就能看到了"
+            wallpaperUnreachable -> "这台手机没能直接打开壁纸设置，请手动：\n设置 → 壁纸（或 壁纸与个性化）→ 动态壁纸 → 屏息 · Hush"
+            else -> ""
+        }
+        allBtn.text = if (all) "开 始" else "一 键 完 成"
+        allBtn.setOnClickListener {
+            if (steps.all { done(it) }) { Prefs.setGuideDone(this); showGuide(false) }
+            else { auto = true; attempted.clear(); wallpaperUnreachable = false; runNext() }
+        }
+    }
+
+    /** one after another: open the next step that is not done yet */
+    private fun runNext() {
+        val s = steps.firstOrNull { !done(it) && it.key !in attempted }
+        if (s == null) { auto = false; refreshRows(); return }
+        attempted += s.key
+        launch(s)
+    }
+
+    /** open a step; if the system silently swallowed it (we never left the screen), try the next way */
+    private fun launch(s: Guide.Step, idx: Int = 0) {
+        val intents = s.intents(this)
+        if (idx >= intents.size) {
+            if (s.key == "wallpaper") { wallpaperUnreachable = true; refreshRows(); if (auto) ui.postDelayed({ runNext() }, 300) }
+            else { visited += s.key; Guide.start(this, Guide.fallback(this)) }
+            return
+        }
+        pausedSinceLaunch = false
+        val tok = ++launchToken
+        if (!Guide.start(this, intents[idx])) { launch(s, idx + 1); return }
+        if (s.isDone == null) visited += s.key
+        ui.postDelayed({ if (tok == launchToken && resumed && !pausedSinceLaunch) launch(s, idx + 1) }, 1500)
+    }
+
+    private fun showGuide(on: Boolean) {
+        guide.visibility = if (on) View.VISIBLE else View.GONE
+        bar.visibility = if (on || adjusting) View.GONE else View.VISIBLE
+        if (on) refreshRows()
     }
 
     private fun setAdjusting(on: Boolean) {
@@ -173,29 +225,19 @@ class MainActivity : Activity() {
         renderer.fingerUp()
     }
 
-    /** the guide shows itself on first run, and whenever this is not (or no longer) the wallpaper */
-    private fun showGuide(on: Boolean) {
-        guide.visibility = if (on) View.VISIBLE else View.GONE
-        bar.visibility = if (on || adjusting) View.GONE else View.VISIBLE
-        if (on) refreshGuide()
-    }
-
-    private fun refreshGuide() {
-        val set = Guide.isOurWallpaper(this)
-        gStatus.text = if (set) "已 是 桌 面 和 锁 屏 壁 纸" else ""
-        gStatus.visibility = if (set) View.VISIBLE else View.GONE
-        gSet.text = if (set) "重 新 设 置" else "一 键 设 为 壁 纸"
-    }
-
     override fun onResume() {
-        super.onResume(); view.onResume(); tilt.start()
+        super.onResume(); resumed = true
+        view.onResume(); tilt.start()
         if (!adjusting) renderer.next(1)     // coming back: a new instrument out of the dark
-        if (!Prefs.guideDone(this)) showGuide(true) else if (guide.visibility == View.VISIBLE) refreshGuide()
+        if (!Prefs.guideDone(this) || guide.visibility == View.VISIBLE) showGuide(true)
+        if (auto) ui.postDelayed({ if (resumed && auto) runNext() }, 700)
     }
 
     override fun onPause() {
+        resumed = false; pausedSinceLaunch = true
         if (adjusting) { Prefs.save(this, renderer.userOffset, renderer.userScale); setAdjusting(false) }
         tilt.stop(); view.onPause(); super.onPause()
     }
-    override fun onDestroy() { renderer.release(); super.onDestroy() }
+
+    override fun onDestroy() { ui.removeCallbacksAndMessages(null); renderer.release(); super.onDestroy() }
 }

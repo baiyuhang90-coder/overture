@@ -1,30 +1,29 @@
 package com.baiyuhang.overture
 
 import android.content.Context
-import android.content.SharedPreferences
+import java.io.File
 
 /**
  * The placement the person chose, shared by the app and the wallpaper.
- * Kept in device-protected storage, so the wallpaper can read it right after a reboot,
- * before the phone has been unlocked for the first time.
+ * The wallpaper runs in its own process, so this is a small file (re-read at every reveal),
+ * kept in device-protected storage so it can be read right after a reboot, before the first unlock.
  */
 object Prefs {
-    private const val NAME = "overture"
-
-    private fun sp(ctx: Context): SharedPreferences {
-        val de = ctx.createDeviceProtectedStorageContext()
-        try { de.moveSharedPreferencesFrom(ctx, NAME) } catch (_: Exception) {}   // older test builds kept it elsewhere
-        return de.getSharedPreferences(NAME, Context.MODE_PRIVATE)
-    }
+    private fun file(ctx: Context) = File(ctx.createDeviceProtectedStorageContext().filesDir, "place.txt")
 
     fun of(ctx: Context): Pair<Float, Float> = try {
-        val s = sp(ctx); Pair(s.getFloat("offset", 0f), s.getFloat("scale", 1f))
+        val p = file(ctx).readText().trim().split(" ")
+        Pair(p[0].toFloat().coerceIn(-.25f, .20f), p[1].toFloat().coerceIn(1f, 1.5f))
     } catch (_: Exception) { Pair(0f, 1f) }
 
     fun save(ctx: Context, offset: Float, scale: Float) {
-        try { sp(ctx).edit().putFloat("offset", offset).putFloat("scale", scale).apply() } catch (_: Exception) {}
+        try {
+            val f = file(ctx); val tmp = File(f.parentFile, "place.tmp")
+            tmp.writeText("$offset $scale"); tmp.renameTo(f)
+        } catch (_: Exception) {}
     }
 
-    fun guideDone(ctx: Context): Boolean = try { sp(ctx).getBoolean("guide", false) } catch (_: Exception) { false }
-    fun setGuideDone(ctx: Context) { try { sp(ctx).edit().putBoolean("guide", true).apply() } catch (_: Exception) {} }
+    private fun sp(ctx: Context) = ctx.getSharedPreferences("guide", Context.MODE_PRIVATE)
+    fun guideDone(ctx: Context): Boolean = try { sp(ctx).getBoolean("done", false) } catch (_: Exception) { false }
+    fun setGuideDone(ctx: Context) { try { sp(ctx).edit().putBoolean("done", true).apply() } catch (_: Exception) {} }
 }
