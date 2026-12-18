@@ -65,7 +65,7 @@ class OvertureRenderer(private val ctx: Context, private val throttle: Boolean) 
 
     // ---------- plates ----------
     private val plates = ArrayList<String>().apply {
-        for (i in 1..14) for (v in "ABCDE") add(String.format("%02d%c", i, v))
+        for (i in 1..14) for (v in "ABCDE") add(String.format(java.util.Locale.ROOT, "%02d%c", i, v))   // ROOT: Arabic/Persian locales would write other digits
     }
     private var order = ArrayList<String>()
     private var pos = -1

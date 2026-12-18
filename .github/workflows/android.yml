@@ -9,6 +9,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      HAS_KEY: ${{ secrets.HUSH_KEYSTORE_B64 != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -17,25 +19,37 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.14.3'
+      - name: Android 16 SDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" >/dev/null
       - name: Copy the plates into the app
         run: |
           mkdir -p android/app/src/main/assets/img
           cp img/*.jpg img/layout.json android/app/src/main/assets/img/
-      - name: Build
+      - name: Test build (direct, debug)
         working-directory: android
-        run: gradle --no-daemon assembleDebug
-      - name: Rename
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk Hush.apk
+        run: gradle --no-daemon assembleDirectDebug
+      - name: Release builds (only when the signing key is set up)
+        if: env.HAS_KEY == 'true'
+        working-directory: android
+        env:
+          HUSH_KEYSTORE_PW: ${{ secrets.HUSH_KEYSTORE_PW }}
+        run: |
+          echo "${{ secrets.HUSH_KEYSTORE_B64 }}" | base64 -d > "$RUNNER_TEMP/hush.keystore"
+          HUSH_KEYSTORE="$RUNNER_TEMP/hush.keystore" gradle --no-daemon assembleDirectRelease bundlePlayRelease
+      - name: Collect
+        run: |
+          cp android/app/build/outputs/apk/direct/debug/app-direct-debug.apk Hush.apk
+          if [ -f android/app/build/outputs/apk/direct/release/app-direct-release.apk ]; then cp android/app/build/outputs/apk/direct/release/app-direct-release.apk Hush-release.apk; fi
+          if [ -f android/app/build/outputs/bundle/playRelease/app-play-release.aab ]; then cp android/app/build/outputs/bundle/playRelease/app-play-release.aab Hush-play.aab; fi
+          ls -la Hush*
       - uses: actions/upload-artifact@v4
         with:
-          name: Hush-apk
-          path: Hush.apk
-      - name: Publish to the android-latest release
+          name: Hush
+          path: Hush*
+      - name: Publish the test APK to the android-latest release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view android-latest >/dev/null 2>&1 || gh release create android-latest --title "屏息 · Hush 安卓版" --notes "安卓动态壁纸，测试版。下载 Hush.apk 安装。" --prerelease
           gh release upload android-latest Hush.apk --clobber
-          gh release delete-asset android-latest Overture.apk -y || true
-          gh release edit android-latest --title "屏息 · Hush 安卓版" --notes "安卓动态壁纸，测试版。下载 Hush.apk 安装。" || true

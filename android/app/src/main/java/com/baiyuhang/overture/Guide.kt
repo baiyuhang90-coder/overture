@@ -51,11 +51,13 @@ object Guide {
         val list = ArrayList<Step>()
 
         // 1 · keep running in the background (a real system dialog: 允许 / 拒绝)
-        list += Step("battery", "允许后台运行", "系统会弹窗，请选「允许」",
+        list += Step("battery", "允许后台运行", if (BuildConfig.FLAVOR == "direct") "系统会弹窗，请选「允许」" else "在列表里找到「屏息」，选「不优化」",
             isDone = { c -> (c.getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(c.packageName) },
-            intents = { c -> listOf(
-                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + c.packageName)),
-                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) })
+            intents = { c ->
+                val settings = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                if (BuildConfig.FLAVOR == "direct")
+                    listOf(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + c.packageName)), settings)
+                else listOf(settings) })
 
         // 2 · the brand's own auto-start switch
         when (brandName) {

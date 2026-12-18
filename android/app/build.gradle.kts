@@ -5,21 +5,41 @@ plugins {
 
 android {
     namespace = "com.baiyuhang.overture"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.baiyuhang.hush"
         minSdk = 26
-        targetSdk = 34
-        versionCode = 3
-        versionName = "0.7"
+        targetSdk = 36
+        versionCode = 4
+        versionName = "0.8"
     }
 
+    // release key comes from the CI secrets; without them only test builds are made
+    val ks = System.getenv("HUSH_KEYSTORE")
+    signingConfigs {
+        if (ks != null) create("release") {
+            storeFile = file(ks)
+            storePassword = System.getenv("HUSH_KEYSTORE_PW")
+            keyAlias = "hush"
+            keyPassword = System.getenv("HUSH_KEYSTORE_PW")
+        }
+    }
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (ks != null) signingConfig = signingConfigs.getByName("release")
         }
     }
+
+    // direct = APK for sideloading and Chinese stores (shows the system "allow background" dialog)
+    // play   = Google Play (no battery-optimization permission: Play restricts it; opens the settings list instead)
+    flavorDimensions += "store"
+    productFlavors {
+        create("direct") { dimension = "store" }
+        create("play") { dimension = "store" }
+    }
+    buildFeatures { buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

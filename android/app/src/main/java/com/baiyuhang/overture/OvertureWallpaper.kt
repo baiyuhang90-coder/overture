@@ -34,6 +34,7 @@ class OvertureWallpaper : WallpaperService() {
 
         override fun onCreate(surfaceHolder: SurfaceHolder) {
             super.onCreate(surfaceHolder)
+            setOffsetNotificationsEnabled(false)   // the light does not follow home-screen paging
             renderer = OvertureRenderer(this@OvertureWallpaper, throttle = true)
             view = WallView(this@OvertureWallpaper).apply {
                 setEGLContextClientVersion(2)
@@ -45,7 +46,13 @@ class OvertureWallpaper : WallpaperService() {
             try { registerReceiver(screenOn, IntentFilter(Intent.ACTION_SCREEN_ON)); receiverOn = true } catch (_: Exception) {}
         }
 
-        override fun onVisibilityChanged(visible: Boolean) {
+        /** tell Android 12+ the wallpaper is black, so the system colours (Material You) stay neutral */
+        override fun onComputeColors(): android.app.WallpaperColors? =
+            if (android.os.Build.VERSION.SDK_INT >= 27)
+                android.app.WallpaperColors(android.graphics.Color.valueOf(android.graphics.Color.BLACK), null, null)
+            else null
+
+                override fun onVisibilityChanged(visible: Boolean) {
             super.onVisibilityChanged(visible)
             if (visible) { view.onResume(); tilt.start() } else { tilt.stop(); view.onPause() }
         }
