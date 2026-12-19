@@ -22,21 +22,14 @@ jobs:
         run: |
           mkdir -p android/app/src/main/assets/img
           cp img/*.jpg img/layout.json android/app/src/main/assets/img/
-      - name: Release build (signed with Bai Yuhang's key from the repository secrets)
+      - name: Release build, unsigned (Bai Yuhang signs it with his own key afterwards)
         working-directory: android
-        env:
-          KS_B64: ${{ secrets.HUSH_KEYSTORE_B64 }}
-          KS_PW: ${{ secrets.HUSH_KEYSTORE_PW }}
         run: |
-          if [ -z "$KS_B64" ] || [ -z "$KS_PW" ]; then echo "::error::signing key secrets are not set"; exit 1; fi
-          printf %s "$KS_B64" | base64 -d > "$RUNNER_TEMP/hush.keystore"
-          HUSH_KEYSTORE="$RUNNER_TEMP/hush.keystore" HUSH_KEYSTORE_PW="$KS_PW" gradle --no-daemon assembleDirectRelease
-          rm -f "$RUNNER_TEMP/hush.keystore"
-          cp app/build/outputs/apk/direct/release/app-direct-release.apk ../Hush.apk
-      - name: Publish to the android-latest release
+          gradle --no-daemon assembleDirectRelease
+          cp app/build/outputs/apk/direct/release/app-direct-release-unsigned.apk ../Hush-unsigned.apk
+      - name: Hand the unsigned build over (a separate, non-public build tag)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view android-latest >/dev/null 2>&1 || gh release create android-latest --title "屏息 · Hush" --notes "屏息 · Hush 安卓版。创意、设计与开发：白宇航。" 
-          gh release upload android-latest Hush.apk --clobber
-          gh release edit android-latest --title "屏息 · Hush 1.1" --notes "屏息 · Hush 安卓版。创意、设计与开发：白宇航。" --prerelease=false --latest || true
+          gh release view build-unsigned >/dev/null 2>&1 || gh release create build-unsigned --title "unsigned build (not for download)" --notes "Unsigned build, signed afterwards by the author. Not for installation." --prerelease
+          gh release upload build-unsigned Hush-unsigned.apk --clobber
