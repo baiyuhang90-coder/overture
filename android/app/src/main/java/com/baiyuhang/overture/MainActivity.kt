@@ -37,6 +37,7 @@ class MainActivity : Activity() {
     private val ui = Handler(Looper.getMainLooper())
 
     private var adjusting = false
+    private var tampered = false
     private var lastY = 0f
 
     private lateinit var steps: List<Guide.Step>
@@ -61,6 +62,12 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!Integrity.ok(this)) {
+            // not the original: show only who made it and where to get it
+            tampered = true
+            setContentView(serif(Integrity.warning, 13f, 210).apply { setBackgroundColor(Color.BLACK) })
+            return
+        }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
@@ -147,7 +154,7 @@ class MainActivity : Activity() {
             addView(status, LinearLayout.LayoutParams(-2, -2).apply { topMargin = 18 })
             addView(allBtn, LinearLayout.LayoutParams(-2, -2).apply { topMargin = 30 })
             addView(label("稍 后") { Prefs.setGuideDone(this@MainActivity); showGuide(false) })
-            addView(serif(getString(R.string.credits), 10f, 95), LinearLayout.LayoutParams(-2, -2).apply { topMargin = 36 })
+            addView(serif(Integrity.credits, 10f, 95), LinearLayout.LayoutParams(-2, -2).apply { topMargin = 36 })
             visibility = View.GONE
         }
 
@@ -157,7 +164,7 @@ class MainActivity : Activity() {
             addView(view)
             addView(bar, bottom())
             // the author's signature, always on the app screen (the wallpaper itself stays clean)
-            addView(serif(getString(R.string.sign), 9.5f, 70), FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = 28 })
+            addView(serif(Integrity.sign, 9.5f, 70), FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = 28 })
             addView(adjustBar, bottom())
             addView(hint, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = 180 })
             addView(guide, FrameLayout.LayoutParams(-1, -1))
@@ -231,6 +238,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume(); resumed = true
+        if (tampered) return
         view.onResume(); tilt.start()
         if (!adjusting) renderer.next(1)     // coming back: a new instrument out of the dark
         if (!Prefs.guideDone(this) || guide.visibility == View.VISIBLE) showGuide(true)
@@ -239,9 +247,10 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         resumed = false; pausedSinceLaunch = true
+        if (tampered) { super.onPause(); return }
         if (adjusting) { Prefs.save(this, renderer.userOffset, renderer.userScale); setAdjusting(false) }
         tilt.stop(); view.onPause(); super.onPause()
     }
 
-    override fun onDestroy() { ui.removeCallbacksAndMessages(null); renderer.release(); super.onDestroy() }
+    override fun onDestroy() { ui.removeCallbacksAndMessages(null); if (!tampered) renderer.release(); super.onDestroy() }
 }

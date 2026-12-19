@@ -22,19 +22,21 @@ jobs:
         run: |
           mkdir -p android/app/src/main/assets/img
           cp img/*.jpg img/layout.json android/app/src/main/assets/img/
-      - name: Release build (signed with a key made for this build)
+      - name: Release build (signed with Bai Yuhang's key from the repository secrets)
         working-directory: android
+        env:
+          KS_B64: ${{ secrets.HUSH_KEYSTORE_B64 }}
+          KS_PW: ${{ secrets.HUSH_KEYSTORE_PW }}
         run: |
-          PW=$(openssl rand -hex 16)
-          keytool -genkeypair -keystore "$RUNNER_TEMP/hush.keystore" -storepass "$PW" -keypass "$PW" -alias hush \
-            -keyalg RSA -keysize 2048 -validity 36500 -dname "CN=Bai Yuhang, O=Bai Yuhang, C=JP" >/dev/null 2>&1
-          HUSH_KEYSTORE="$RUNNER_TEMP/hush.keystore" HUSH_KEYSTORE_PW="$PW" gradle --no-daemon assembleDirectRelease
+          if [ -z "$KS_B64" ] || [ -z "$KS_PW" ]; then echo "::error::signing key secrets are not set"; exit 1; fi
+          printf %s "$KS_B64" | base64 -d > "$RUNNER_TEMP/hush.keystore"
+          HUSH_KEYSTORE="$RUNNER_TEMP/hush.keystore" HUSH_KEYSTORE_PW="$KS_PW" gradle --no-daemon assembleDirectRelease
           rm -f "$RUNNER_TEMP/hush.keystore"
           cp app/build/outputs/apk/direct/release/app-direct-release.apk ../Hush.apk
       - name: Publish to the android-latest release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view android-latest >/dev/null 2>&1 || gh release create android-latest --title "屏息 · Hush" --notes "屏息 · Hush 安卓版 1.0。创意、设计与开发：白宇航。" 
+          gh release view android-latest >/dev/null 2>&1 || gh release create android-latest --title "屏息 · Hush" --notes "屏息 · Hush 安卓版。创意、设计与开发：白宇航。" 
           gh release upload android-latest Hush.apk --clobber
-          gh release edit android-latest --title "屏息 · Hush 1.0" --notes "屏息 · Hush 安卓版 1.0。创意、设计与开发：白宇航。" --prerelease=false --latest || true
+          gh release edit android-latest --title "屏息 · Hush 1.1" --notes "屏息 · Hush 安卓版。创意、设计与开发：白宇航。" --prerelease=false --latest || true
