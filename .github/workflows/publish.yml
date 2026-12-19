@@ -1,0 +1,20 @@
+name: Publish signed APK
+# The author signs the build with his own key and pushes it to the signed-build branch; this puts it on the download link.
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: signed-build
+      - name: Publish to the android-latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la Hush.apk
+          gh release upload android-latest Hush.apk --clobber
+          gh release edit android-latest --title "屏息 · Hush $(cat VERSION)" --notes "屏息 · Hush 安卓版 $(cat VERSION)。创意、设计与开发：白宇航。" --prerelease=false --latest || true
