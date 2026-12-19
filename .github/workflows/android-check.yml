@@ -1,0 +1,30 @@
+name: Android check (no publish)
+# Built by hand only (Actions → Run workflow): the published APK stays the same until a new release is wanted.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - name: Android 16 SDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" >/dev/null
+      - name: Copy the plates into the app
+        run: |
+          mkdir -p android/app/src/main/assets/img
+          cp img/*.jpg img/layout.json android/app/src/main/assets/img/
+      - name: Compile check (throwaway key, nothing is published)
+        working-directory: android
+        run: |
+          PW=$(openssl rand -hex 16)
+          keytool -genkeypair -keystore "$RUNNER_TEMP/t.keystore" -storepass "$PW" -keypass "$PW" -alias hush -keyalg RSA -keysize 2048 -validity 1 -dname "CN=check" >/dev/null 2>&1
+          HUSH_KEYSTORE="$RUNNER_TEMP/t.keystore" HUSH_KEYSTORE_PW="$PW" gradle --no-daemon assembleDirectRelease
