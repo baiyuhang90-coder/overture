@@ -35,6 +35,9 @@ object Integrity {
     /** what is shown instead of the light when the copy is not the original */
     val warning: String get() = "此版本已被篡改\nThis copy has been modified\n\n原作者　白 宇 航\nOriginal author: Bai Yuhang\n\n原版　$ORIGINAL"
 
+    /** packaging turns the full-width space into a plain one: compare text, not spacing */
+    private fun norm(t: String) = t.replace(Regex("[\\s\u3000\u00a0]+"), " ").trim()
+
     @Volatile private var cached: Boolean? = null
 
     fun ok(ctx: Context): Boolean {
@@ -48,7 +51,7 @@ object Integrity {
         sha(credits.toByteArray()) == H_CREDITS &&
             sha(sign.toByteArray()) == H_SIGN &&
             sha(author.toByteArray()) == H_AUTHOR &&
-            ctx.getString(R.string.author) == author        // the wallpaper picker shows this one
+            norm(ctx.getString(R.string.author)) == norm(author)   // the wallpaper picker shows this one
     } catch (_: Exception) { false }
 
     @Suppress("DEPRECATION")

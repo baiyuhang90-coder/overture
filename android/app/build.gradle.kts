@@ -11,8 +11,8 @@ android {
         applicationId = "com.baiyuhang.hush"
         minSdk = 26
         targetSdk = 36
-        versionCode = 11
-        versionName = "1.1"
+        versionCode = 12
+        versionName = "1.1.1"
     }
 
     // release key comes from the CI secrets; without them only test builds are made
