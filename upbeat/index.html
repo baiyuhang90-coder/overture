@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>起拍 · Upbeat — 白宇航</title>
+<meta name="author" content="白宇航 Bai Yuhang">
+<meta name="copyright" content="© 2026 白宇航 Bai Yuhang">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="data:,">
+<style>
+:root{--fg:#e3e6ee;--dim:rgba(227,230,238,.55);--faint:rgba(227,230,238,.3)}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:#000;color:var(--fg);overflow:hidden;font-family:"Noto Serif SC","Songti SC","STSong","Hiragino Mincho ProN","Yu Mincho",serif;-webkit-font-smoothing:antialiased;touch-action:none}
+canvas#stage{position:fixed;inset:0;width:100%;height:100%;display:block}
+video#cam{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none}
+#intro{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:28px;background:radial-gradient(ellipse at 50% 60%,#0b0b0d 0%,#000 70%);transition:opacity .9s}
+#intro.gone{opacity:0;pointer-events:none}
+#intro h1{font-weight:400;font-size:44px;letter-spacing:.6em;margin-left:.6em}
+#intro .en{font-size:11px;letter-spacing:1.2em;margin:10px 0 0 1.2em;color:var(--dim)}
+#intro .how{margin:42px 0 40px;font-size:13.5px;line-height:2.15;color:var(--dim);max-width:30em}
+#intro .how b{font-weight:400;color:var(--fg)}
+#go{font:inherit;font-size:13px;letter-spacing:.5em;padding:15px 30px 15px 36px;color:#000;background:var(--fg);border:0;cursor:pointer}
+#go:disabled{opacity:.45;cursor:default}
+#intro .msg{margin-top:20px;font-size:12px;letter-spacing:.15em;color:var(--faint);min-height:1.5em}
+#intro .credit{position:absolute;bottom:22px;left:0;right:0;font-size:10.5px;letter-spacing:.14em;color:var(--faint);line-height:1.9}
+#hud{position:fixed;left:0;right:0;bottom:calc(22px + env(safe-area-inset-bottom));text-align:center;font-size:12.5px;letter-spacing:.3em;color:var(--dim);pointer-events:none}
+#title{position:fixed;top:calc(18px + env(safe-area-inset-top));left:0;right:0;text-align:center;font-size:12px;letter-spacing:.8em;color:var(--faint);pointer-events:none}
+#again{position:fixed;left:50%;bottom:calc(64px + env(safe-area-inset-bottom));transform:translateX(-50%);font:inherit;font-size:12px;letter-spacing:.4em;padding:12px 22px 12px 28px;background:transparent;color:var(--fg);border:1px solid rgba(227,230,238,.35);display:none;cursor:pointer}
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<video id="cam" playsinline muted autoplay></video>
+<div id="title">起 拍</div>
+<div id="hud"></div>
+<button id="again">再 来 一 遍</button>
+
+<div id="intro">
+  <h1>起 拍</h1>
+  <div class="en">UPBEAT</div>
+  <div class="how">
+    把手机或电脑<b>立在面前</b>，让摄像头看到你的上半身<br>
+    <b>右手</b>向下打拍子 —— 落下的第一拍，乐团开始<br>
+    快、慢、大、小，乐团都跟着你；<b>停下手，乐团屏息</b><br>
+    <b>左手</b>指向弦乐 · 木管 · 铜管，抬高更响，压低更轻
+  </div>
+  <button id="go">开 始</button>
+  <div class="msg" id="msg"></div>
+  <div class="credit">白宇航 作品 · 原型<br>贝多芬《欢乐颂》 · 音色 Philharmonia Orchestra（tonejs-instruments） · 手部识别 MediaPipe</div>
+</div>
+
+<script src="lib/Tone.js"></script>
+<script src="lib/hands/hands.js"></script>
+<script>
+'use strict';
+const SIM = new URLSearchParams(location.search).has('sim');
+const $ = id => document.getElementById(id);
+const cv = $('stage'), cx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+function resize(){ DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W*DPR; cv.height = H*DPR; cx.setTransform(DPR,0,0,DPR,0,0); }
+addEventListener('resize', resize); resize();
+
+/* ---------------- the orchestra ---------------- */
+const FILES = {
+  violin:'A3 A4 A5 A6 C4 C5 C6 C7 E4 E5 E6 G3 G4 G5 G6',
+  cello:'A2 A3 A4 As2 As3 As4 B2 B3 B4 C2 C3 C4 C5 Cs3 Cs4 D2 D3 D4 Ds2 Ds3 Ds4 E2 E3 E4 F2 F3 F4 Fs3 Fs4 G2 G3 G4 Gs2 Gs3 Gs4',
+  contrabass:'A2 As1 B3 C2 Cs3 D2 E2 E3 Fs1 Fs2 G1 Gs2 Gs3',
+  flute:'A4 A5 A6 C4 C5 C6 C7 E4 E5 E6',
+  clarinet:'As3 As4 As5 D3 D4 D5 D6 F3 F4 F5 Fs6',
+  'french-horn':'A1 A3 C2 C4 D3 D5 Ds2 F3 F5 G2',
+  trumpet:'A3 A5 As3 C3 C6 D5 Ds4 F3 F4 F5 G4',
+  trombone:'As1 As2 As3 C3 C4 Cs2 Cs4 D3 D4 Ds2 Ds3 Ds4 F2 F3 F4 Gs2 Gs3',
+};
+// voice -> sample family, section group, level (dB)
+const VOICE = {
+  vln1:['violin','str',0], vln2:['violin','str',-2], vla:['violin','str',-4], vc:['cello','str',0], cb:['contrabass','str',1],
+  fl:['flute','ww',-4], cl:['clarinet','ww',-5],
+  hn:['french-horn','br',-5], tpt:['trumpet','br',-8], tbn:['trombone','br',-7], timp:[null,'br',-6],
+};
+const GROUPS = ['str','ww','br'];
+const GROUP_NAME = {str:'弦 乐', ww:'木 管', br:'铜 管'};
+
+let master, groupGain = {}, samplers = {}, timp, score, part;
+const TR = Tone.getTransport(), DRAW = Tone.getDraw();
+const glow = {violin:0, violin2:0, cello:0, contrabass:0, flute:0, clarinet:0, 'french-horn':0, trumpet:0, trombone:0, timp:0};
+
+async function buildOrchestra(onProgress){
+  const rev = new Tone.Reverb({decay:3.2, preDelay:.02, wet:.28});
+  const lim = new Tone.Limiter(-1);
+  master = new Tone.Gain(Tone.dbToGain(-10));
+  master.chain(rev, lim, Tone.getDestination());
+  for (const g of GROUPS) groupGain[g] = new Tone.Gain(1).connect(master);
+  const fams = Object.keys(FILES); let done = 0;
+  await Promise.all(fams.map(f => new Promise((res, rej) => {
+    const urls = {}; for (const n of FILES[f].split(' ')) urls[n.replace('s', '#')] = n + '.mp3';
+    const group = Object.values(VOICE).find(v => v[0] === f)[1];
+    samplers[f] = new Tone.Sampler({urls, baseUrl:'s/' + f + '/', attack:.02, release:.9,
+      onload:() => { onProgress(++done / (fams.length + 1)); res(); }, onerror:rej}).connect(groupGain[group]);
+  })));
+  timp = new Tone.MembraneSynth({pitchDecay:.02, octaves:1.2, envelope:{attack:.002, decay:1.6, sustain:0, release:1.2}}).connect(groupGain.br);
+  timp.volume.value = -6;
+  score = await (await fetch('score.json')).json();
+  onProgress(1);
+  part = new Tone.Part((time, e) => {
+    const [beat, dur, voice, midi, vel] = e;
+    const [fam, , db] = VOICE[voice];
+    const sec = dur * 60 / TR.bpm.value;
+    const v = Math.min(1, vel * Tone.dbToGain(db) * 1.25);
+    if (fam) samplers[fam].triggerAttackRelease(Tone.Frequency(midi, 'midi'), Math.max(.12, sec * .96), time, v);
+    else timp.triggerAttackRelease(Tone.Frequency(midi, 'midi'), Math.max(.2, sec), time, v);
+    const key = voice === 'vln2' || voice === 'vla' ? 'violin2' : (fam || 'timp');
+    DRAW.schedule(() => { glow[key] = Math.max(glow[key], .35 + vel * .8); }, time);
+  }, score.events.map(e => [Math.round(e[0] * TR.PPQ) + 'i', e]));
+  part.start(0);
+  TR.bpm.value = 92;
+}
+
+const beatsNow = () => TR.ticks / TR.PPQ;
+
+/* ---------------- the conductor ---------------- */
+let state = 'intro';          // intro → ready → play ⇄ hush → end
+let userBpm = 92, userBeat = 0, lastIctus = 0, lastAmp = .12, dyn = .45;
+const baton = {x:.6, y:.5, sy:null, v:0, top:null, seen:0, trail:[]};
+const left = {x:.3, y:.5, seen:0};
+const ripples = [];
+let groupBoost = {str:0, ww:0, br:0}, pointed = null;
+
+function now(){ return performance.now() / 1000; }
+
+function ictus(amp, t){
+  const ivl = t - lastIctus;
+  if (state === 'play' && ivl > .25 && ivl < 2.2) userBpm += (Math.min(170, Math.max(40, 60 / ivl)) - userBpm) * .55;
+  lastIctus = t;
+  lastAmp = amp;
+  ripples.push({x:baton.x, y:baton.y, t, a:Math.min(1, amp * 4)});
+  if (state === 'ready') {                         // the first downbeat: the orchestra starts
+    TR.stop(); TR.position = 0; userBeat = 0;
+    TR.bpm.value = userBpm; TR.start('+0.03'); state = 'play';
+  } else if (state === 'hush') {                   // after a held breath: go on from where we stopped
+    userBeat = Math.round(beatsNow());
+    TR.bpm.value = userBpm; TR.start('+0.03'); state = 'play';
+  } else if (state === 'play') userBeat += 1;
+}
+
+/** one sample of the baton hand: x, y in 0..1 of the mirrored camera image */
+function feedBaton(x, y, t){
+  baton.x = x; baton.y = y; baton.seen = t;
+  baton.trail.push({x, y, t}); while (baton.trail.length && t - baton.trail[0].t > .7) baton.trail.shift();
+  if (baton.sy === null) { baton.sy = y; baton.top = y; baton.lt = t; return; }
+  const dt = Math.max(1/120, t - baton.lt); baton.lt = t;
+  const ny = baton.sy + (y - baton.sy) * .6;
+  const v = (ny - baton.sy) / dt;                 // + = moving down
+  const pv = baton.v; baton.v = pv + (v - pv) * .5; baton.sy = ny;
+  baton.top = Math.min(baton.top, ny);
+  // the bottom of a downstroke: the hand fell fast enough, then turns back up
+  if (baton.v > .25) baton.armed = true;
+  if (baton.armed && baton.v <= 0 && ny - baton.top > .035 && t - lastIctus > .22) { ictus(ny - baton.top, t); baton.top = ny; baton.armed = false; }
+  else if (baton.armed && baton.v <= 0) baton.armed = false;
+}
+
+function feedLeft(x, y, t){ left.x = x; left.y = y; left.seen = t; }
+
+function conduct(t){
+  // dynamics follow the size of the beat
+  const target = Math.min(1, Math.max(0, (lastAmp - .03) / .25));
+  dyn += (target - dyn) * .06;
+  if (master) master.gain.rampTo(Tone.dbToGain(-22 + 22 * dyn), .15);
+  // the left hand points at a section: raised = louder, lowered = softer
+  pointed = (t - left.seen < .4) ? (left.x < .34 ? 'str' : left.x < .67 ? 'ww' : 'br') : null;
+  for (const g of GROUPS) {
+    let b = 0;
+    if (g === pointed) b = left.y < .42 ? 6 : left.y > .68 ? -12 : 2;
+    groupBoost[g] += (b - groupBoost[g]) * .08;
+    if (groupGain[g]) groupGain[g].gain.rampTo(Tone.dbToGain(groupBoost[g]), .1);
+  }
+  if (state === 'play') {
+    // keep the orchestra with the hand: ahead -> slow down, behind -> push on
+    const expected = userBeat + Math.min(1, (t - lastIctus) * userBpm / 60);
+    const err = beatsNow() - expected;
+    const bpm = userBpm * Math.min(1.5, Math.max(.6, 1 - .45 * err));
+    TR.bpm.rampTo(bpm, .12);
+    // no beat for a while (or the hand is gone): the orchestra holds its breath
+    if (t - lastIctus > Math.max(1.6, 2.3 * 60 / userBpm)) { TR.pause(); state = 'hush'; }
+    if (beatsNow() >= score.beats) { TR.stop(); state = 'end'; $('again').style.display = 'block'; }
+  }
+}
+
+/* ---------------- camera + hands ---------------- */
+let hands, video = $('cam'), lastHands = [];
+function onHands(r){
+  const t = now();
+  const list = (r.multiHandLandmarks || []).map(lm => {
+    let x = 0, y = 0; for (const i of [0, 5, 9, 13, 17]) { x += lm[i].x; y += lm[i].y; }
+    return {x: x / 5, y: y / 5, lm};
+  }).sort((a, b) => b.x - a.x);                     // mirrored: the conductor's right hand is on the right
+  lastHands = list;
+  if (list[0]) feedBaton(list[0].x, list[0].y, t);
+  if (list[1]) feedLeft(list[1].x, list[1].y, t);
+}
+async function startCamera(){
+  const stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'user', width:{ideal:640}, height:{ideal:480}}, audio:false});
+  video.srcObject = stream; await video.play();
+  hands = new Hands({locateFile: f => 'lib/hands/' + f});
+  hands.setOptions({maxNumHands:2, modelComplexity:0, selfieMode:true, minDetectionConfidence:.6, minTrackingConfidence:.5});
+  hands.onResults(onHands);
+  await hands.initialize();
+  let busy = false;
+  const pump = async () => {
+    if (!busy && video.readyState >= 2) { busy = true; try { await hands.send({image: video}); } catch (e) {} busy = false; }
+    requestAnimationFrame(pump);
+  };
+  pump();
+}
+
+/* ---------------- the stage ---------------- */
+const IMG = {};
+const SEATS = [   // where each section sits (x, y as a fraction of the stage), and which picture
+  ['french-horn', '../hush/g/08E.jpg', .17, .17], ['timp', '../hush/g/12A.jpg', .40, .15], ['trumpet', '../hush/g/09A.jpg', .62, .17], ['trombone', '../hush/g/10C.jpg', .84, .19],
+  ['flute', '../hush/g/04E.jpg', .34, .46], ['clarinet', '../hush/g/06C.jpg', .66, .46],
+  ['violin', '../hush/g/01A.jpg', .13, .78], ['violin2', '../hush/g/01A.jpg', .37, .80], ['cello', '../hush/g/02D.jpg', .63, .80], ['contrabass', '../hush/g/03B.jpg', .87, .78],
+];
+const SEAT_GROUP = {'french-horn':'br', timp:'br', trumpet:'br', trombone:'br', flute:'ww', clarinet:'ww', violin:'str', violin2:'str', cello:'str', contrabass:'str'};
+for (const [k, src] of SEATS) { const im = new Image(); im.src = src; IMG[k] = im; }
+
+function draw(){
+  const t = now();
+  conduct(t);
+  cx.globalCompositeOperation = 'source-over';
+  cx.fillStyle = '#000'; cx.fillRect(0, 0, W, H);
+  // stage: portrait phones get a taller layout
+  const portrait = H > W * 1.15;
+  const sw = portrait ? W : Math.min(W, H * 1.5), sh = portrait ? H * .64 : H * .74, ox = (W - sw) / 2, oy = H * .09;
+  const hushK = state === 'hush' ? .45 : 1;
+  cx.globalCompositeOperation = 'lighter';
+  for (const [k, , fx, fy] of SEATS) {
+    const im = IMG[k]; if (!im.complete || !im.naturalWidth) continue;
+    glow[k] *= .965;
+    const g = SEAT_GROUP[k];
+    const pointedK = pointed === g ? 1 : 0;
+    const a = Math.min(1, (.08 + glow[k] * .9 + pointedK * .12) * hushK);
+    const k = portrait ? 1 : 1.3;
+    let hgt = sh * k * (fy < .3 ? .27 : fy < .6 ? .3 : .34), wid = hgt * im.naturalWidth / im.naturalHeight;
+    const maxW = sw * (fy < .3 ? .26 : .3); if (wid > maxW) { hgt *= maxW / wid; wid = maxW; }
+    cx.globalAlpha = a;
+    const x = ox + fx * sw - wid / 2, y = oy + fy * sh - hgt / 2;
+    if (k === 'violin2') { cx.save(); cx.translate(x + wid, y); cx.scale(-1, 1); cx.drawImage(im, 0, 0, wid, hgt); cx.restore(); }
+    else cx.drawImage(im, x, y, wid, hgt);
+  }
+  cx.globalAlpha = 1;
+  // section names under the stage, lit when the left hand points at one
+  cx.globalCompositeOperation = 'source-over';
+  cx.font = '12px serif'; cx.textAlign = 'center';
+  GROUPS.forEach((g, i) => {
+    cx.fillStyle = `rgba(227,230,238,${pointed === g ? .85 : .22})`;
+    cx.fillText(GROUP_NAME[g], ox + sw * (.17 + i * .33), oy + sh * 1.04);
+  });
+  // the baton's light: the hand's path, mirrored onto the stage
+  cx.globalCompositeOperation = 'lighter';
+  const tr = baton.trail;
+  for (let i = 1; i < tr.length; i++) {
+    const p = tr[i - 1], q = tr[i], age = t - q.t;
+    cx.strokeStyle = `rgba(255,236,205,${Math.max(0, .55 - age * .8)})`;
+    cx.lineWidth = 2.2 + 3 * Math.max(0, .5 - age);
+    cx.beginPath(); cx.moveTo(p.x * W, p.y * H); cx.lineTo(q.x * W, q.y * H); cx.stroke();
+  }
+  for (let i = ripples.length - 1; i >= 0; i--) {
+    const r = ripples[i], age = t - r.t;
+    if (age > .9) { ripples.splice(i, 1); continue; }
+    cx.strokeStyle = `rgba(255,236,205,${(1 - age / .9) * .5 * (.4 + r.a)})`;
+    cx.lineWidth = 1.2;
+    cx.beginPath(); cx.arc(r.x * W, r.y * H, 8 + age * 120, 0, Math.PI * 2); cx.stroke();
+  }
+  // left hand
+  if (t - left.seen < .4) { cx.fillStyle = 'rgba(227,230,238,.35)'; cx.beginPath(); cx.arc(left.x * W, left.y * H, 5, 0, 7); cx.fill(); }
+  // a small mirror of the camera, so you can see you are being seen
+  cx.globalCompositeOperation = 'source-over';
+  if (!SIM && video.readyState >= 2) {
+    const pw = Math.min(150, W * .26), ph = pw * video.videoHeight / video.videoWidth, px = W - pw - 14, py = H - ph - 56;
+    cx.globalAlpha = .35;
+    cx.save(); cx.translate(px + pw, py); cx.scale(-1, 1); cx.drawImage(video, 0, 0, pw, ph); cx.restore();
+    cx.globalAlpha = .9; cx.fillStyle = 'rgba(255,236,205,.9)';
+    for (const h of lastHands) for (const p of h.lm) { cx.fillRect(px + p.x * pw - 1, py + p.y * ph - 1, 2, 2); }
+    cx.globalAlpha = 1;
+  }
+  if (state === 'hush') {
+    cx.fillStyle = 'rgba(227,230,238,.5)'; cx.font = '28px serif'; cx.textAlign = 'center';
+    cx.fillText('屏　息', W / 2, Math.min(H * .86, oy + sh * 1.22));
+  }
+  hud(t);
+  requestAnimationFrame(draw);
+}
+
+function hud(t){
+  let s = '';
+  if (state === 'ready') s = t - baton.seen < .5 ? '举 起 手 · 向 下 落 下 第 一 拍' : '让 摄 像 头 看 到 你 的 右 手';
+  else if (state === 'play' || state === 'hush') {
+    const bar = Math.floor(beatsNow() / 4) + 1, pass = Math.min(3, Math.floor(beatsNow() / 64) + 1);
+    s = `♩ = ${Math.round(userBpm)}　·　第 ${Math.min(49, bar)} 小 节　·　${['弦 乐', '加 入 木 管 与 圆 号', '全 奏'][pass - 1]}`;
+    if (state === 'hush') s = '再 落 一 拍 · 乐 团 继 续';
+  } else if (state === 'end') s = '终　·　谢 谢 你 的 指 挥';
+  $('hud').textContent = s;
+}
+
+/* ---------------- start ---------------- */
+$('go').onclick = async () => {
+  $('go').disabled = true;
+  try {
+    await Tone.start();
+    $('msg').textContent = '乐 团 调 音 中 …';
+    const p = buildOrchestra(f => { $('msg').textContent = `乐 团 调 音 中 … ${Math.round(f * 100)}%`; });
+    if (!SIM) { await startCamera(); }
+    await p;
+    $('intro').classList.add('gone');
+    state = 'ready';
+  } catch (e) {
+    $('go').disabled = false;
+    $('msg').textContent = (e && e.name === 'NotAllowedError') ? '需要允许使用摄像头，才能看到你的手' : '没能启动：' + (e && e.message || e);
+  }
+};
+$('again').onclick = () => { $('again').style.display = 'none'; TR.stop(); TR.position = 0; state = 'ready'; };
+requestAnimationFrame(draw);
+
+// test hooks (simulated hands)
+window.__up = { feedBaton, feedLeft, get state(){ return state; }, get beats(){ return beatsNow(); }, get bpm(){ return userBpm; },
+  get transportBpm(){ return TR.bpm.value; }, get dyn(){ return dyn; }, start: () => $('go').onclick() };
+</script>
+</body>
+</html>
