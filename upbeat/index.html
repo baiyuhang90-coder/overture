@@ -8,364 +8,58 @@
 <meta name="copyright" content="© 2026 白宇航 Bai Yuhang">
 <meta name="theme-color" content="#000000">
 <link rel="icon" href="data:,">
+<link rel="preload" href="hall3d/serif.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-:root{--fg:#e3e6ee;--dim:rgba(227,230,238,.62);--faint:rgba(227,230,238,.36)}
+@font-face{font-family:"Upbeat Serif";src:url(hall3d/serif.woff2) format("woff2");font-weight:300;font-display:block}
 *{box-sizing:border-box;margin:0}
-html,body{height:100%;background:#000;color:var(--fg);overflow:hidden;font-family:"Noto Serif SC","Songti SC","STSong","Hiragino Mincho ProN","Yu Mincho",serif;-webkit-font-smoothing:antialiased;touch-action:none;user-select:none;-webkit-user-select:none}
-canvas#stage{position:fixed;inset:0;width:100%;height:100%;display:block}
+html,body{height:100%;background:#000;color:#f0f0f5;overflow:hidden;font-family:"Upbeat Serif","Noto Serif SC","Songti SC","STSong","Hiragino Mincho ProN",serif;font-weight:300;-webkit-font-smoothing:antialiased;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#hud{touch-action:none}
 video#cam{position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none}
-.veil{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:28px;transition:opacity .8s}
+.veil{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;text-align:center;transition:opacity 1.4s}
 .veil.gone{opacity:0;pointer-events:none}
-#intro{background:#000}
-#intro h1{font-weight:400;font-size:46px;letter-spacing:.6em;margin-left:.6em}
-#intro .en{font-size:11px;letter-spacing:1.2em;margin:10px 0 0 1.2em;color:var(--dim)}
-#intro .how{margin:40px 0 38px;font-size:15px;line-height:2.1;color:var(--dim)}
-#intro .how b{font-weight:400;color:var(--fg)}
-button{font:inherit;cursor:pointer;border-radius:0}
-.main{font-size:15px;letter-spacing:.4em;padding:16px 30px 16px 36px;color:#000;background:var(--fg);border:0;min-width:240px}
-.alt{font-size:13.5px;letter-spacing:.3em;margin-top:14px;padding:13px 24px 13px 29px;background:transparent;color:var(--dim);border:1px solid rgba(227,230,238,.28);min-width:240px}
-button:disabled{opacity:.4;cursor:default}
-#msg{margin-top:20px;font-size:13px;line-height:1.8;color:var(--dim);min-height:1.8em}
-.credit{position:absolute;bottom:calc(18px + env(safe-area-inset-bottom));left:20px;right:20px;font-size:10.5px;letter-spacing:.1em;color:var(--faint);line-height:1.9}
-#end h2{font-weight:400;font-size:40px;letter-spacing:.5em;margin-left:.5em}
-#end .n{margin:22px 0 40px;font-size:15px;letter-spacing:.12em;line-height:2;color:var(--dim)}
-#err{position:fixed;left:16px;right:16px;top:calc(14px + env(safe-area-inset-top));text-align:center;font-size:13px;line-height:1.8;color:#e3b9a8;pointer-events:none}
+#loading{background:#000;justify-content:center;z-index:3}
+#loading i{display:block;width:96px;height:1px;background:rgba(255,228,188,.16);overflow:hidden}
+#loading i b{display:block;height:1px;background:rgb(255,228,188);transform-origin:0 0;transform:scaleX(0)}
+#intro{padding:0 28px calc(34px + env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(0,0,0,.50) 0%,rgba(0,0,0,0) 34%,rgba(0,0,0,0) 52%,rgba(0,0,0,.82) 100%)}
+#intro h1{font-weight:300;font-size:min(17vw,11vh,92px);letter-spacing:.42em;margin:max(13vh,64px) -.42em 0 0;line-height:1.15;text-shadow:0 0 60px rgba(255,214,160,.35)}
+#intro .en{font-size:12px;letter-spacing:.92em;margin:14px -.92em 0 0;color:rgba(240,240,245,.66)}
+#intro .sp{flex:1}
+button{font:inherit;color:inherit;background:none;border:0;border-radius:0;cursor:pointer;letter-spacing:.34em;padding:17px 0 17px .34em;width:min(320px,82vw)}
+.main{font-size:19px;border-top:1px solid rgba(255,228,188,.55);border-bottom:1px solid rgba(255,228,188,.55);background:linear-gradient(90deg,rgba(255,214,160,0),rgba(255,214,160,.15),rgba(255,214,160,0))}
+.alt{font-size:15px;color:rgba(240,240,245,.66);margin-top:6px}
+button:disabled{opacity:.35;cursor:default}
+#msg{font-size:14px;line-height:1.8;min-height:1.8em;margin:14px 0 10px;color:rgba(240,240,245,.72);letter-spacing:.06em;max-width:32em}
+.credit{font-size:11px;line-height:1.9;letter-spacing:.08em;color:rgba(240,240,245,.40)}
+#end{justify-content:center;background:radial-gradient(ellipse at 50% 46%,rgba(0,0,0,.66),rgba(0,0,0,.18) 70%)}
+#end h2{font-weight:300;font-size:min(13vw,64px);letter-spacing:.36em;margin-right:-.36em}
+#end .n{margin:18px 0 46px;font-size:16px;letter-spacing:.14em;color:rgba(240,240,245,.75)}
+#err{position:fixed;left:16px;right:16px;top:calc(14px + env(safe-area-inset-top));text-align:center;font-size:13px;line-height:1.8;color:#e3b9a8;pointer-events:none;z-index:4}
 </style>
 </head>
 <body>
 <video id="cam" playsinline muted autoplay></video>
-<canvas id="stage"></canvas>
-<div id="intro" class="veil">
-  <h1>起 拍</h1>
+<canvas id="hall"></canvas>
+<canvas id="hud"></canvas>
+<div id="loading" class="veil"><i><b id="load"></b></i></div>
+<div id="intro" class="veil gone">
+  <h1>起拍</h1>
   <div class="en">UPBEAT</div>
-  <div class="how">
-    把手机立稳，退后一步，<b>两只手都进画面</b><br>
-    <b>右手</b>跟着光点挥，光落下的那一刻就是拍点<br>
-    <b>左手</b>叫乐器进来，抬起更响，压下更轻<br>
-    打得准，乐团就饱满；漏了，乐团会散
-  </div>
-  <button id="go" class="main">站着指挥</button>
+  <div class="sp"></div>
+  <button id="go" class="main">站上指挥台</button>
   <button id="goTouch" class="alt">用手指指挥</button>
-  <div id="msg">画面只在你的手机里处理，不会上传</div>
-  <div class="credit">白宇航 作品 · 原型<br>贝多芬《欢乐颂》 · 音色 Philharmonia Orchestra（tonejs-instruments）</div>
+  <div id="msg">把手机立稳，画面只在本机处理</div>
+  <div class="credit">创意 · 设计 · 开发　白宇航<br>贝多芬《欢乐颂》　音色 Philharmonia Orchestra</div>
 </div>
 <div id="end" class="veil gone"><h2 id="rank"></h2><div class="n" id="nums"></div><button id="again" class="main">再来一遍</button></div>
 <div id="err"></div>
-
-<script src="lib/Tone.js"></script>
-<script src="core.js?v=2"></script>
 <script>
-'use strict';
-const $ = id => document.getElementById(id);
-const showErr = m => { $('err').textContent = m; };
-addEventListener('error', e => showErr('出错了：' + (e.message || '')));
-addEventListener('unhandledrejection', e => showErr('出错了：' + ((e.reason && e.reason.message) || e.reason || '')));
-if (typeof Tone === 'undefined' || typeof Judge === 'undefined') showErr('页面没有加载完整，请刷新一次');
-if (/MicroMessenger|QQ\/|Weibo|DingTalk|Lark|Feishu|Line\/|FBAN|FBAV|Instagram/i.test(navigator.userAgent)) $('msg').textContent = '这里是 App 内置的浏览器，可能打不开摄像头，请用右上角「在浏览器打开」';
-
-const cv = $('stage'), cx = cv.getContext('2d'), clock = () => performance.now() / 1000;
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, f) => a + (b - a) * f;
-let W = 0, H = 0, LY = {};
-function resize(){
-  const D = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * D; cv.height = H * D; cx.setTransform(D, 0, 0, D, 0, 0);
-  const port = H > W * 1.1, u = Math.min(W, H);
-  LY = port ? {port, u, sx:0, sw:W, sy:H * .05, sh:H * .40, fx:W * .60, fy:H * .735, ax:W * .25, ay:H * .115, lx:W * .13, ly0:H * .87, ly1:H * .60, tx:W * .5, ty:H * .487, fs:u * .058}
-            : {port, u, sx:W * .22, sw:W * .40, sy:H * .05, sh:H * .74, fx:W * .80, fy:H * .52, ax:Math.min(W * .12, H * .26), ay:H * .23, lx:W * .10, ly0:H * .78, ly1:H * .28, tx:W * .42, ty:H * .90, fs:u * .046};
-}
-addEventListener('resize', resize); resize();
-
-/* ================= the orchestra ================= */
-const FILES = {
-  violin:'A3 A4 A5 A6 C4 C5 C6 C7 E4 E5 E6 G3 G4 G5 G6',
-  cello:'A2 A3 A4 As2 As3 As4 B2 B3 B4 C2 C3 C4 C5 Cs3 Cs4 D2 D3 D4 Ds2 Ds3 Ds4 E2 E3 E4 F2 F3 F4 Fs3 Fs4 G2 G3 G4 Gs2 Gs3 Gs4',
-  contrabass:'A2 As1 B3 C2 Cs3 D2 E2 E3 Fs1 Fs2 G1 Gs2 Gs3',
-  flute:'A4 A5 A6 C4 C5 C6 C7 E4 E5 E6',
-  clarinet:'As3 As4 As5 D3 D4 D5 D6 F3 F4 F5 Fs6',
-  'french-horn':'A1 A3 C2 C4 D3 D5 Ds2 F3 F5 G2',
-  trumpet:'A3 A5 As3 C3 C6 D5 Ds4 F3 F4 F5 G4',
-  trombone:'As1 As2 As3 C3 C4 Cs2 Cs4 D3 D4 Ds2 Ds3 Ds4 F2 F3 F4 Gs2 Gs3',
-};
-const VOICE = {   // samples, section, level in dB
-  vln1:['violin','str',1.5], vln2:['violin','str',-3], vla:['violin','str',-4], vc:['cello','str',-1], cb:['contrabass','str',-.5],
-  fl:['flute','ww',-6], cl:['clarinet','ww',-6], hn:['french-horn','br',-3], tpt:['trumpet','br',-4], tbn:['trombone','br',-1.5], timp:['timp','br',-2],
-};
-const GROUPS = ['str', 'ww', 'br'], GNAME = {str:'弦乐', ww:'木管', br:'铜管'};
-const tempo = new Tempo(), LEAD = 4 * 60 / BPM;
-const glow = {}; let TR, bus, tone, samplers = {}, exprG = {}, groupG = {}, tick, score, lastChord = [];
-const db = Tone.dbToGain;
-
-function wire(){                                   // everything but the samples; also used to render the mix for checking
-  TR = Tone.getTransport();
-  const lim = new Tone.Limiter(-1).toDestination(), rev = new Tone.Reverb({decay:2.8, preDelay:.02, wet:.24}).connect(lim);
-  bus = new Tone.Gain(db(-9)).connect(rev); tone = new Tone.Filter({type:'lowpass', frequency:16000, rolloff:-12, Q:.3}).connect(bus);
-  for (const g of GROUPS) groupG[g] = new Tone.Gain(1).connect(tone);
-  for (const f of [...Object.keys(FILES), 'timp']) exprG[f] = new Tone.Gain(1).connect(groupG[Object.values(VOICE).find(v => v[0] === f)[1]]);
-  samplers.timp = new Tone.MembraneSynth({pitchDecay:.02, octaves:1.2, envelope:{attack:.002, decay:1.5, sustain:0, release:1}}).connect(exprG.timp);
-  tick = new Tone.Synth({oscillator:{type:'triangle'}, envelope:{attack:.002, decay:.09, sustain:0, release:.05}, volume:-16}).connect(lim);
-}
-async function load(onProgress){
-  wire(); const fams = Object.keys(FILES); let done = 0;
-  await Promise.all([...fams.map(f => new Promise((res, rej) => {
-    const urls = {}; for (const n of FILES[f].split(' ')) urls[n.replace('s', '#')] = n + '.mp3';
-    samplers[f] = new Tone.Sampler({urls, baseUrl:'s/' + f + '/', attack:.03, release:.7, onload:() => { onProgress(++done / fams.length); res(); }, onerror:rej}).connect(exprG[f]);
-  })), (async () => { score = await (await fetch('score.json?v=2')).json(); })()]);
-  compose();
-}
-/* Every bar breathes: each family has its own arc inside the bar, on top of the four-bar phrase. */
-const PEAK = {violin:.55, cello:.42, contrabass:.35, flute:.6, clarinet:.5, 'french-horn':.62, trumpet:.45, trombone:.5, timp:.3};
-function exprDb(f, beat){
-  const bar = Math.floor(beat / 4), x = (beat % 4) / 4, pk = clamp(PEAK[f] + .1 * Math.sin(bar * 2.1 + f.length), .2, .8), a = x < pk ? x / pk : (1 - x) / (1 - pk);
-  const phrase = (beat % 16) / 16, pa = Math.sin(Math.PI * clamp(phrase * 1.08, 0, 1));
-  return -2.4 + 2.6 * Math.sin(a * Math.PI / 2) + 1.6 * pa - .6;
-}
-function compose(){
-  new Tone.Part((time, n) => {
-    const [fam, , lv] = VOICE[n.v], s = samplers[fam], f = Tone.Frequency(n.m, 'midi').toFrequency(), vel = Math.min(1, n.vel * db(lv) * 1.15);
-    if (n.last && fam !== 'timp') { s.triggerAttack(f, time, vel); } else s.triggerAttackRelease(f, n.d, time, vel);
-    const key = n.v === 'vln2' || n.v === 'vla' ? 'violin2' : fam;
-    Tone.getDraw().schedule(() => { glow[key] = Math.max(glow[key] || 0, .35 + n.vel * .75); }, time);
-  }, score.events.map(e => ({time:LEAD + tempo.sec(e[0]), d:Math.max(.12, (tempo.sec(e[0] + e[1]) - tempo.sec(e[0])) * .98), v:e[2], m:e[3], vel:e[4], last:e[0] >= LAST}))).start(0);
-  const arcs = []; for (let b = 0; b < LAST; b += .5) arcs.push({time:LEAD + tempo.sec(b), b, len:tempo.sec(b + .5) - tempo.sec(b)});
-  new Tone.Part((time, a) => { for (const f in exprG) exprG[f].gain.linearRampToValueAtTime(db(exprDb(f, a.b + .5)), time + a.len); }, arcs).start(0);
-  new Tone.Part((time, c) => tick.triggerAttackRelease(c.n, .06, time), [0, 1, 2, 3].map(i => ({time:i * 60 / BPM, n:i === 3 ? 'A5' : 'D5'}))).start(0);
-}
-
-/* ================= the performance ================= */
-let lastSet = 0, state = 'intro', mode = 'cam', startAt = 0, cues = null, judge = null, eyes = null;
-let ri = 0, li = 0, counts, quality = 1, punch = 0, swell = 0, groupDb = {}, entered = {}, holdT = 0, cutT = 0, pops = [], ribbons = [], checkT = 0, chk = null, note = '';
-const hand = {L:{x:null, y:null, e:0}, R:{x:null, y:null, e:0}};
-
-const audible = () => { const c = Tone.getContext().rawContext; return c.currentTime - (c.outputLatency || c.baseLatency || 0); };
-const songT = () => audible() - startAt - LEAD;
-
-function begin(){
-  TR.stop(); TR.seconds = 0; for (const f in samplers) samplers[f].releaseAll ? samplers[f].releaseAll() : samplers[f].triggerRelease();
-  cues = makeCues(tempo); const keep = judge; judge = new Judge(); if (keep) { judge.ref = keep.ref; judge.lag = keep.lag; }
-  ri = li = 0; counts = [0, 0, 0]; quality = 1; punch = swell = 0; groupDb = {str:0, ww:-60, br:-60}; entered = {str:true}; pops = []; ribbons = []; holdT = cutT = 0;
-  startAt = Tone.getContext().rawContext.currentTime + .35; TR.start(startAt); state = 'play';
-  $('end').classList.add('gone');
-}
-/** one reading of a hand: speed in picture-heights per second */
-function onMove(h, vx, vy, dt, slow){
-  if (state === 'check') return checkMove(h, vx, vy, dt);
-  if (state !== 'play' && state !== 'hold') return;
-  judge.feed(h, songT(), vx, vy, dt);
-  if (h === 'L' && !slow && mode === 'touch') lift(vy * dt);
-}
-function lift(dy){ const c = cues && cues.L[li]; if (c && c.kind === 'swell' && songT() > c.t - .1) c.y = (c.y || 0) + dy; }
-
-/* before the music: show both hands, so that we know the picture works and how big this person moves */
-function checkMove(h, vx, vy, dt){
-  const c = chk[h], t = clock(), s = Math.hypot(vx, vy); if (h === 'L' && !chk.R.ok) return;
-  c.w.push([t, s * dt]); while (c.w.length && t - c.w[0][0] > .4) c.w.shift();
-  const w = c.w.reduce((a, p) => a + p[1], 0); c.max = Math.max(c.max, w); if (w > .07) c.sum += s * dt;
-  c.p = clamp(c.sum / chk.need, 0, 1);
-  if (c.p >= 1 && !c.ok) { c.ok = true; c.at = t; judge.ref[h] = clamp(c.max * (h === 'R' ? .75 : .6), .1, .5); checkT = t; pops.push({x:h === 'R' ? LY.fx : LY.lx, y:LY.fy, t, r:1, s:'好'}); }
-}
-function check(){
-  judge = judge || new Judge(); chk = {need:mode === 'touch' ? .9 : 1.3, R:{w:[], sum:0, max:0, p:0}, L:{w:[], sum:0, max:0, p:0}}; checkT = clock(); state = 'check';
-}
-
-function step(){
-  const t = clock();
-  if (mode === 'touch') idleFingers(t);
-  if (state === 'check') { if (chk.R.ok && chk.L.ok && t - chk.L.at > .9) begin(); return; }
-  if (state !== 'play' && state !== 'hold') return;
-  const now = songT();
-  // right hand
-  while (ri < cues.R.length) {
-    const c = cues.R[ri]; if (now < c.t - .4) break; const g = judge.look(c, now); if (!g) break;
-    c.g = g.grade; counts[g.grade]++; quality += ([.1, .8, 1][g.grade] - quality) * .2; if (g.grade) punch += (clamp((g.size - 1) * 4, -3, 3) - punch) * .35;
-    const p = point(c.p); pops.push({x:p[0], y:p[1], t, r:g.grade, s:['', '好', '准'][g.grade], d:c.dir}); ri++;
-    if (c.kind === 'last') { state = 'hold'; holdT = t; }
-  }
-  // left hand
-  while (li < cues.L.length) {
-    const c = cues.L[li];
-    if (c.kind === 'swell') {
-      if (now < c.t) break; if (c.base === undefined) { c.base = swell; c.y = 0; }
-      c.f = clamp(c.y * c.dir / .19, 0, 1); swell = clamp(mix(swell, c.base - c.dir * c.f * 5.5, .12), -7, 5);
-      if (now < c.t2 + .1) break; const g = c.f > .85 ? 2 : c.f > .35 ? 1 : 0; counts[g]++; pops.push({x:LY.lx, y:c.dir < 0 ? LY.ly1 : LY.ly0, t, r:g, s:['', '好', '准'][g]}); li++;
-    } else {
-      if (now < c.t - .4) break; const g = judge.look(c, now); if (!g) break;
-      counts[g.grade]++; c.g = g.grade; pops.push({x:LY.lx, y:LY.fy, t, r:g.grade, s:['', '好', '准'][g.grade]});
-      if (g.grade) { groupDb[c.grp] = Math.max(groupDb[c.grp], 2.5); ribbons.push({grp:c.grp, t}); } else if (!entered[c.grp]) groupDb[c.grp] = -14;
-      entered[c.grp] = true; li++;
-    }
-  }
-  const soundNow = t - lastSet > .045; if (soundNow) lastSet = t;
-  for (const g of GROUPS) {                                       // a section that was called blooms, one that was missed creeps in
-    const b = tempo.beat(now); if (!entered[g] && ((g === 'ww' && b > 63.5) || (g === 'br' && b > 63.5))) groupDb[g] = Math.max(groupDb[g], -9);
-    if (entered[g]) groupDb[g] += (0 - groupDb[g]) * .006;
-    if (soundNow) groupG[g].gain.rampTo(db(groupDb[g]), .07);
-  }
-  if (tempo.beat(now) > 129 && !(cues.L[li] && cues.L[li].base !== undefined)) swell *= .996;
-  if (soundNow) { bus.gain.rampTo(db(-8 - 10 * (1 - quality) + punch * .6 + swell), .08); tone.frequency.rampTo(900 * Math.pow(18, clamp(quality * 1.05, 0, 1)), .1); }
-  // the last chord is yours: it rings until you cut it off
-  if (state === 'hold' && !cutT) { const still = t - holdT; if ((still > 1.5 && judge.travel('R', now - .22, now) > judge.ref.R * .55) || still > 7.5) { cutT = t; for (const f in samplers) if (f !== 'timp') samplers[f].releaseAll(); pops.push({x:LY.fx, y:LY.fy, t, r:2, s:'收'}); } }
-  if (cutT && t - cutT > 3) finish();
-}
-function finish(){
-  state = 'end'; TR.stop(); const n = counts[0] + counts[1] + counts[2], pct = Math.round((counts[2] + counts[1] * .6) / n * 100);
-  $('rank').textContent = pct >= 90 ? '大师' : pct >= 72 ? '指挥家' : pct >= 45 ? '助理指挥' : '初次登台';
-  $('nums').innerHTML = `${pct} 分<br>准 ${counts[2]}　好 ${counts[1]}　漏 ${counts[0]}`; $('end').classList.remove('gone');
-}
-
-/* ================= camera ================= */
-const video = $('cam'); let gw = 80, gh = 60, small = null, sx2 = null, gray = null, ghost = null, gctx, gimg, heat, camFps = 0, lastFrame = 0;
-const within = (p, sec, msg) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(msg)), sec * 1000))]);
-function setGrid(vw, vh){
-  const L = vw >= vh; gw = L ? 80 : 60; gh = L ? 60 : 80; small = document.createElement('canvas'); small.width = gw; small.height = gh; sx2 = small.getContext('2d', {willReadFrequently:true}); sx2.imageSmoothingQuality = 'high';
-  gray = new Float32Array(gw * gh); heat = new Float32Array(gw * gh); eyes = new Eyes(gw, gh); ghost = document.createElement('canvas'); ghost.width = gw; ghost.height = gh; gctx = ghost.getContext('2d'); gimg = gctx.createImageData(gw, gh);
-}
-function onFrame(){
-  const vw = video.videoWidth, vh = video.videoHeight; if (!vw) return; if (!small || (vw >= vh) !== (gw >= gh)) setGrid(vw, vh);
-  const t = clock(); if (t - lastFrame < .02) return; camFps += (1 / Math.max(.01, t - lastFrame) - camFps) * .05; lastFrame = t;
-  sx2.setTransform(-1, 0, 0, 1, gw, 0); sx2.drawImage(video, 0, 0, gw, gh);
-  const px = sx2.getImageData(0, 0, gw, gh).data; for (let i = 0, j = 0; i < gray.length; i++, j += 4) gray[i] = px[j] * .3 + px[j+1] * .59 + px[j+2] * .11;
-  const r = eyes.see(gray, t); let lo = 255, hi = 0; for (let i = 0; i < gray.length; i += 7) { lo = Math.min(lo, gray[i]); hi = Math.max(hi, gray[i]); }
-  const d = gimg.data, rng = Math.max(40, hi - lo);
-  for (let i = 0, j = 0; i < gray.length; i++, j += 4) {             // you, as a shadow; your movement, as light
-    const m = clamp((Math.abs(r.map[i]) - r.th) / 26, 0, 1); heat[i] = Math.max(heat[i] * .86, r.now ? m : 0);
-    const b = Math.pow(clamp((gray[i] - lo) / rng, 0, 1), 1.6) * 40, h = heat[i];
-    d[j] = b + h * 235; d[j+1] = b + h * 205; d[j+2] = b * 1.08 + h * 160; d[j+3] = 255;
-  }
-  gctx.putImageData(gimg, 0, 0);
-  if (r.now) for (const h of ['L', 'R']) { const q = r.now[h]; hand[h].e = q.e; if (q.e) { hand[h].x = q.x; hand[h].y = q.y; } onMove(h, q.vx, q.vy, r.dt); }
-  if (r.slow) lift(r.slow.L.vy * r.slow.dt);
-}
-async function camera(){
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('这个浏览器不能用摄像头');
-  const st = await navigator.mediaDevices.getUserMedia({video:{facingMode:'user', width:{ideal:640}, height:{ideal:480}, frameRate:{ideal:30}}, audio:false});
-  video.srcObject = st; await within(video.play(), 8, '摄像头画面没有出来');
-  if (video.requestVideoFrameCallback) { const f = () => { onFrame(); video.requestVideoFrameCallback(f); }; video.requestVideoFrameCallback(f); }
-  else { let last = -1; const f = () => { if (video.currentTime !== last) { last = video.currentTime; onFrame(); } requestAnimationFrame(f); }; f(); }
-}
-
-/* ================= fingers (or a mouse) ================= */
-const fing = {}, seen = {L:0, R:0};
-cv.addEventListener('pointermove', e => {
-  if (mode !== 'touch' || (e.pointerType === 'touch' && !fing[e.pointerId])) return;
-  const t = clock(), o = fing[e.pointerId], x = e.clientX, y = e.clientY;
-  const h = o && e.pointerType === 'touch' ? o.h : x < W * .3 ? 'L' : 'R'; fing[e.pointerId] = {x, y, t, h}; if (!o || o.h !== h) return;
-  const dt = Math.max(.004, t - o.t); if (dt > .15) return; const u = Math.min(W, H) * .9; seen[h] = t; hand[h] = {x:x / W, y:y / H, e:1}; onMove(h, (x - o.x) / u / dt, (y - o.y) / u / dt, dt);
-});
-cv.addEventListener('pointerdown', e => { if (mode === 'touch') fing[e.pointerId] = {x:e.clientX, y:e.clientY, t:clock(), h:e.clientX < W * .3 ? 'L' : 'R'}; });
-for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, e => { delete fing[e.pointerId]; });
-cv.addEventListener('dblclick', () => { if (state === 'check') begin(); });
-let lastIdle = 0; function idleFingers(t){ if (t - lastIdle < .03) return; const dt = Math.min(.05, t - lastIdle); lastIdle = t; for (const h of ['L', 'R']) if (t - seen[h] > .04) onMove(h, 0, 0, dt); }
-
-/* ================= the picture ================= */
-const SEATS = [   // back row brass, middle winds, front strings
-  ['french-horn', '08E', .14, .15, 'br'], ['timp', '12A', .39, .13, 'br'], ['trumpet', '09A', .63, .15, 'br'], ['trombone', '10C', .87, .16, 'br'],
-  ['flute', '04E', .33, .48, 'ww'], ['clarinet', '06C', .67, .48, 'ww'],
-  ['violin', '01A', .13, .83, 'str'], ['violin2', '01A', .38, .85, 'str'], ['cello', '02D', .63, .85, 'str'], ['contrabass', '03B', .87, .83, 'str'],
-];
-const IMG = {}; for (const [k, f] of SEATS) { IMG[k] = new Image(); IMG[k].src = '../hush/g/' + f + '.jpg'; }
-const point = p => { const q = POINT[p]; return [LY.fx + q[0] * LY.ax, LY.fy + q[1] * LY.ay]; };
-const text = (s, x, y, size, a, col = '227,230,238') => { cx.font = `${size}px "Noto Serif SC","Songti SC","STSong","Hiragino Mincho ProN",serif`; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillStyle = `rgba(${col},${a})`; cx.fillText(s, x, y); };
-const WARM = '255,232,196';
-let trail = [];
-
-function guideAt(now){                              // where the light is: it falls into each beat and rebounds, as a hand does
-  const c = cues.R[ri] && now < cues.R[ri].t ? cues.R[ri] : cues.R.find((c, i) => i >= ri && now < c.t); if (!c) return null;
-  const i = cues.R.indexOf(c), o = cues.R[i-1], p1 = point(c.p), p0 = o ? point(o.p) : [LY.fx, LY.fy], T = Math.min(o ? c.t - o.t : 1, 1.3), f = clamp(1 - (c.t - now) / T, 0, 1), e = Math.pow(f, 2.1), hop = LY.ay * .3 * Math.sin(Math.PI * Math.min(1, f * 1.15));
-  return {c, f, p0, p1, x:mix(p0[0], p1[0], e), y:mix(p0[1], p1[1], e) - hop};
-}
-function arrow(x, y, d, r, a){
-  const n = Math.atan2(d[1], d[0]); cx.save(); cx.translate(x, y); cx.rotate(n); cx.strokeStyle = `rgba(${WARM},${a})`; cx.lineWidth = Math.max(2.5, r * .1); cx.lineCap = 'round'; cx.lineJoin = 'round';
-  cx.beginPath(); cx.moveTo(-r * .55, 0); cx.lineTo(r * .5, 0); cx.moveTo(r * .08, -r * .42); cx.lineTo(r * .5, 0); cx.lineTo(r * .08, r * .42); cx.stroke(); cx.restore();
-}
-function ring(x, y, r, a, w = 2){ cx.strokeStyle = `rgba(${WARM},${a})`; cx.lineWidth = w; cx.beginPath(); cx.arc(x, y, Math.max(1, r), 0, 7); cx.stroke(); }
-function dot(x, y, r, a){ const g = cx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${WARM},${a})`); g.addColorStop(.25, `rgba(${WARM},${a * .55})`); g.addColorStop(1, `rgba(${WARM},0)`); cx.fillStyle = g; cx.fillRect(x - r, y - r, r * 2, r * 2); }
-
-function draw(){
-  requestAnimationFrame(draw); if (state === 'intro') return;
-  step(); const t = clock(), now = cues && state !== 'check' ? songT() : -99, L = LY, U = L.u;
-  cx.globalCompositeOperation = 'source-over'; cx.globalAlpha = 1; cx.fillStyle = '#000'; cx.fillRect(0, 0, W, H); cx.globalCompositeOperation = 'lighter';
-  if (mode === 'cam' && ghost) {
-    const k = L.port ? W / gw : Math.min(W / gw, H / gh), w = gw * k, h = gh * k, x = (W - w) / 2, y = H - h; cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'high';
-    cx.globalAlpha = state === 'check' ? 1 : .55; cx.drawImage(ghost, x, y, w, h); cx.globalAlpha = 1;
-    const g = cx.createLinearGradient(0, y, 0, y + h * .3); g.addColorStop(0, '#000'); g.addColorStop(1, 'rgba(0,0,0,0)'); cx.globalCompositeOperation = 'source-over'; cx.fillStyle = g; cx.fillRect(x, y - 1, w, h * .3); cx.globalCompositeOperation = 'lighter';
-  } else if (mode === 'touch') for (const h of ['L', 'R']) if (t - seen[h] < .3) dot(hand[h].x * W, hand[h].y * H, U * .09, .5);
-
-  // the orchestra
-  const lc = cues && state === 'play' ? cues.L[li] : null, near = lc && now > lc.t - 2 && now < (lc.t2 || lc.t + .4) ? lc : null;
-  for (const [k, , fx, fy, g] of SEATS) {
-    const im = IMG[k]; if (!im.complete || !im.naturalWidth) continue; glow[k] = (glow[k] || 0) * .962;
-    const called = near && near.kind === 'enter' && near.grp === g ? .28 + .2 * Math.sin(t * 9) : 0, on = state === 'check' ? .12 : entered[g] ? .14 : .05;
-    let hgt = L.sh * (fy < .3 ? .27 : fy < .6 ? .31 : .34), wid = hgt * im.naturalWidth / im.naturalHeight; const mw = L.sw * .27; if (wid > mw) { hgt *= mw / wid; wid = mw; }
-    cx.globalAlpha = clamp(on + glow[k] * (entered[g] ? .86 : .3) * (.45 + .55 * quality) + called, 0, 1);
-    const x = L.sx + fx * L.sw, y = L.sy + fy * L.sh; cx.save(); cx.translate(x, y); if (k === 'violin2') cx.scale(-1, 1); cx.drawImage(im, -wid / 2, -hgt / 2, wid, hgt); cx.restore();
-  }
-  cx.globalAlpha = 1;
-  if (state === 'check') drawCheck(t);
-  if (state === 'play' || state === 'hold') drawCues(t, now, near);
-
-  for (let i = pops.length - 1; i >= 0; i--) {                                              // what became of it
-    const p = pops[i], a = (t - p.t) / .7; if (a > 1) { pops.splice(i, 1); continue; }
-    if (p.r) { ring(p.x, p.y, U * (.06 + a * (.07 + p.r * .05)), (1 - a) * (.35 + p.r * .25), 1 + p.r * 1.5); if (p.r > 1) dot(p.x, p.y, U * .2 * (1 - a * .4), (1 - a) * .7); text(p.s, p.x + (p.d && Math.abs(p.d[0]) > .5 ? 0 : U * .13), p.y - (p.d && Math.abs(p.d[0]) > .5 ? U * .12 : 0) - a * U * .02, L.fs * 1.35, (1 - a * a), WARM); }
-    else { ring(p.x, p.y, U * .05, (1 - a) * .2, 1); }
-  }
-  for (let i = ribbons.length - 1; i >= 0; i--) {                                            // from the left hand to the section it called
-    const r = ribbons[i], a = (t - r.t) / 1.1; if (a > 1) { ribbons.splice(i, 1); continue; }
-    for (const s of SEATS) if (s[4] === r.grp) { const x = L.sx + s[2] * L.sw, y = L.sy + s[3] * L.sh, g = cx.createLinearGradient(L.lx, L.fy, x, y); g.addColorStop(0, `rgba(${WARM},0)`); g.addColorStop(clamp(a * 1.2, 0, 1), `rgba(${WARM},${.6 * (1 - a)})`); g.addColorStop(1, `rgba(${WARM},0)`); cx.strokeStyle = g; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(L.lx, L.fy); cx.quadraticCurveTo(L.lx, y, x, y); cx.stroke(); }
-  }
-}
-function drawCheck(t){
-  const L = LY, U = L.u, r = !chk.R.ok, c = r ? chk.R : chk.L, x = r ? L.fx : L.lx + U * .04, y = L.fy, touch = mode === 'touch';
-  const s = Math.sin(t * 5); arrow(x, y + s * U * .03, r ? [0, s > 0 ? 1 : -1] : [0, -1], U * .13, .9);
-  cx.lineCap = 'round'; ring(x, y, U * .15, .15, 5); cx.strokeStyle = `rgba(${WARM},.95)`; cx.lineWidth = 5; cx.beginPath(); cx.arc(x, y, U * .15, -Math.PI / 2, -Math.PI / 2 + c.p * Math.PI * 2 + .001); cx.stroke();
-  text(r ? (touch ? '在右边上下划一划' : '右手上下挥一挥') : (touch ? '在最左边往上划' : '左手抬一抬'), L.tx, L.ty, L.fs * 1.25, 1);
-  if (t - checkT > 7) text(touch ? '双击屏幕可以直接开始' : '再退后一点，让手进到画面里，光线亮一点', L.tx, L.ty + L.fs * 1.9, L.fs * .8, .7);
-}
-function drawCues(t, now, near){
-  const L = LY, U = L.u, b = tempo.beat(now);
-  // the shape of the bar
-  const four = b > 62, pts = four ? [1, 2, 3, 4] : [1, 4]; for (const p of pts) { const q = point(p); ring(q[0], q[1], U * .045, .22, 1.5); }
-  const g = guideAt(now);
-  if (g && state === 'play') {
-    const [x, y] = g.p1; ring(x, y, U * (.045 + .16 * (1 - g.f)), .15 + .6 * g.f, 2.5); arrow(x, y, g.c.dir, U * .1, .25 + .75 * g.f);
-    trail.push([g.x, g.y, t]); dot(g.x, g.y, U * .1, 1);
-  }
-  while (trail.length && t - trail[0][2] > .35) trail.shift();
-  for (let i = 1; i < trail.length; i++) { const p = trail[i-1], q = trail[i], a = 1 - (t - q[2]) / .35; cx.strokeStyle = `rgba(${WARM},${a * .5})`; cx.lineWidth = 1 + a * U * .012; cx.lineCap = 'round'; cx.beginPath(); cx.moveTo(p[0], p[1]); cx.lineTo(q[0], q[1]); cx.stroke(); }
-  // the left hand
-  let line = '';
-  if (near && near.kind === 'enter') {
-    const f = clamp(1 - (near.t - now) / 2, 0, 1); ring(L.lx, L.fy, U * (.06 + .2 * (1 - f)), .2 + .7 * f, 3); dot(L.lx, L.fy, U * .09, f * .6); text(GNAME[near.grp], L.lx, L.fy, L.fs, .5 + .5 * f); line = `左手　叫${GNAME[near.grp]}进来`;
-  } else if (near) {
-    const up = near.dir < 0, y0 = up ? L.ly0 : L.ly1, y1 = up ? L.ly1 : L.ly0, f = clamp((now - near.t) / (near.t2 - near.t), 0, 1), mine = near.f || 0, a = now < near.t ? clamp(1 - (near.t - now) / 2, 0, 1) : 1;
-    cx.lineCap = 'round'; cx.strokeStyle = `rgba(${WARM},${.16 * a})`; cx.lineWidth = U * .035; cx.beginPath(); cx.moveTo(L.lx, y0); cx.lineTo(L.lx, y1); cx.stroke();
-    if (mine > .01) { cx.strokeStyle = `rgba(${WARM},.6)`; cx.beginPath(); cx.moveTo(L.lx, y0); cx.lineTo(L.lx, mix(y0, y1, mine)); cx.stroke(); }
-    dot(L.lx, mix(y0, y1, f), U * .08, a); arrow(L.lx, mix(y0, y1, f), [0, up ? -1 : 1], U * .07, a); line = up ? '左手　慢慢抬起，渐强' : '左手　慢慢压下，渐弱';
-  }
-  // words, big enough to read from a step away
-  if (b < 0) { const n = Math.floor(b + 4.02); if (n >= 0 && n < 4) { const f = (b + 4) % 1; text(n === 3 ? '起' : String(n + 1), L.tx, L.port ? H * .25 : H * .42, U * .3, 1 - f * .7, WARM); } line = b > -1.3 ? '向上，起拍！' : '准备'; }
-  else if (state === 'hold') line = cutT ? '' : t - holdT < 1.5 ? '保持住' : '你来决定什么时候收';
-  else if (!line) line = b < 10 ? '跟着光　下　上' : b > 58 && b < 63 ? '接下来打四拍' : b >= 63 && b < 72 ? '下　内　外　上' : '';
-  if (line) text(line, L.tx, L.ty, L.fs * 1.15, .95);
-  cx.fillStyle = 'rgba(227,230,238,.12)'; cx.fillRect(0, H - 3, W, 3); cx.fillStyle = `rgba(${WARM},.6)`; cx.fillRect(0, H - 3, W * clamp(b / LAST, 0, 1), 3);
-}
-
-/* ================= start ================= */
-let ready = null;
-async function start(m){
-  for (const b of [$('go'), $('goTouch')]) b.disabled = true; mode = m; showErr('');
-  try {
-    await Tone.start(); let camErr = null;
-    $('msg').textContent = '乐团就位…';
-    ready = ready || load(f => { $('msg').textContent = `乐团就位… ${Math.round(f * 100)}%`; });
-    if (m === 'cam') { try { await camera(); } catch (e) { camErr = e; } }
-    await ready;
-    if (camErr) { for (const b of [$('go'), $('goTouch')]) b.disabled = false; $('msg').textContent = (({NotAllowedError:'摄像头没有被允许，请在浏览器设置里打开', NotFoundError:'没有找到摄像头', NotReadableError:'摄像头正被别的程序占用'})[camErr.name] || camErr.message) + '。也可以先「用手指指挥」'; return; }
-    try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {}); } catch (e) {}
-    $('intro').classList.add('gone'); check();
-  } catch (e) { ready = null; for (const b of [$('go'), $('goTouch')]) b.disabled = false; $('msg').textContent = '没能启动：' + (e && e.message || e); }
-}
-$('go').onclick = () => start('cam'); $('goTouch').onclick = () => start('touch'); $('again').onclick = begin;
-document.addEventListener('visibilitychange', () => { if (document.hidden && (state === 'play' || state === 'hold')) { TR.stop(); for (const f in samplers) if (samplers[f].releaseAll) samplers[f].releaseAll(); check(); } });
-requestAnimationFrame(draw);
+const say = m => { document.getElementById('err').textContent = m; };
+addEventListener('error', e => { if (e.message) say('出错了：' + e.message); }); addEventListener('unhandledrejection', e => say('出错了：' + ((e.reason && e.reason.message) || e.reason || '')));
+if (/MicroMessenger|QQ\/|Weibo|DingTalk|Lark|Feishu|Line\/|FBAN|FBAV|Instagram/i.test(navigator.userAgent)) document.getElementById('msg').textContent = '这里是 App 内置的浏览器，可能打不开摄像头，请用右上角「在浏览器打开」';
 </script>
+<script src="lib/Tone.js"></script>
+<script src="core.js?v=3"></script>
+<script type="module" src="main.js?v=3"></script>
 </body>
 </html>
