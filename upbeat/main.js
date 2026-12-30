@@ -1,7 +1,7 @@
 /* 起拍 · Upbeat — © 2026 白宇航 Bai Yuhang */
-import { Hall, VOICES } from './stage3d.js?v=4';
-import { Body, Judge } from './track.js?v=4';
-import { Band, GROUPS } from './band.js?v=4';
+import { Hall, VOICES } from './stage3d.js?v=5';
+import { Body, Judge } from './track.js?v=5';
+import { Band, GROUPS } from './band.js?v=5';
 const { Tempo, makeCues, BPM, LAST } = window.UpbeatCore;
 const $ = id => document.getElementById(id), clock = () => performance.now() / 1000, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, f) => a + (b - a) * f, ss = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 export const showErr = m => { $('err').textContent = m; };
@@ -59,7 +59,7 @@ function find(){ state = 'find'; stT = clock(); foundT = upT = 0; go('seat', 5.5
 
 /** the beat was caught: let it fall exactly on the beat, in the light and in the sound */
 function caught(c, g){ const w = Math.max(0, c.t - songT()), at = band.t0 + LEAD + c.t; pend.push({t:clock() + w, c, g}); if (g.grade) band.lean(at, c.p === 1 ? 1 : .55); }
-function land(p){ const {c, g} = p; pops.push({t:clock(), c, g}); if (!g.grade) return; const k = 1, big = clamp(c.sz || 1, .6, 1.5); S.waves.push({x:0, y:(c.p === 1 ? 1.25 : .75) * k * big, v:.80, k:.85, w:.055 + .02 * k}); hall.shake.y = -.012 * k * (c.p === 1 ? 1 : .4); }
+function land(p){ const {c, g} = p; pops.push({t:clock(), c, g}); if (!g.grade) return; const k = 1, big = clamp(c.sz || 1, .6, 1.5); S.waves.push({x:0, y:(c.p === 1 ? 1.2 : c.room > .355 && c.t < tempo.sec(62) ? .75 : .38) * k * big, v:.80, k:.85, w:.055 + .02 * k}); hall.shake.y = -.012 * k * (c.p === 1 ? 1 : .4); }
 
 function step(dt){
   const t = clock(); clocks0(); if (state === 'find') {
@@ -93,14 +93,14 @@ function light(dt){
   const t = clock(), k = 1 - Math.exp(-dt * 1.6), T = L0; let a = {house:.62, stage:.30, led:.50, lamp:.6, exp:1.05};
   const now = state === 'play' || state === 'hold' ? songT() : -99, b = tempo.beat(Math.max(0, now));
   if (state === 'find') a = {house:.40, stage:.42, led:.42, lamp:.8, exp:1.05}; else if (state === 'ready') a = {house:mix(.30, .05, S.ready), stage:mix(.46, .62, S.ready), led:mix(.40, .26, S.ready), lamp:1, exp:1.05};
-  else if (state === 'play') { const g = ss(0, 190, b), q = .62 + .38 * quality; a = {house:.012, stage:(.50 + .26 * g + swell * .022) * q, led:(.16 + .30 * g + Math.max(0, swell) * .03) * q, lamp:1.05, exp:1.05}; } else if (state === 'hold') a = cutT ? {house:.02, stage:.16, led:.10, lamp:.5, exp:1} : {house:.03, stage:.92, led:.75, lamp:1.1, exp:1.05};
+  else if (state === 'play') { const g = ss(0, 190, b), q = .62 + .38 * quality; a = {house:.012, stage:(.52 + .16 * g + swell * .020) * q, led:(.16 + .17 * g + Math.max(0, swell) * .02) * q, lamp:1.05, exp:1.05}; } else if (state === 'hold') a = cutT ? {house:.02, stage:.16, led:.10, lamp:.5, exp:1} : {house:.03, stage:.82, led:.52, lamp:1.1, exp:1.05};
   else if (state === 'end') a = {house:1.0, stage:.42, led:.70, lamp:.6, exp:1.0};
   for (const i in a) T[i] += (a[i] - T[i]) * (state === 'hold' && cutT ? 1 - Math.exp(-dt * 5) : k); Object.assign(S, {house:T.house, stage:T.stage, led:T.led, lamp:T.lamp, exp:T.exp});
   const et = state === 'end' ? t - endT : -1; S.turn = clamp((S.turn || 0) + (state === 'end' ? dt / 2.4 : -dt / 2.0), 0, 1); S.bow = et > 3.0 && et < 6.6 ? Math.sin(Math.PI * clamp((et - 3.0) / 3.6, 0, 1)) ** .7 : 0;
   S.rise += ((state === 'end' ? 1 : 0) - S.rise) * (1 - Math.exp(-dt * .9)); S.dark += (1 - S.dark) * (1 - Math.exp(-dt * 1.2));
   const c = cues && state === 'play' ? cues.L[li] : null, call = c && c.kind === 'enter' && now > c.t - 2.4 ? c.grp : null, pulse = call ? .5 + .5 * Math.cos((b - Math.round(b)) * 2 * Math.PI) : 0; for (const g in flash) flash[g] *= Math.exp(-dt * .9);
   VOICES.forEach((v, i) => { const g = INBAND[v]; let l = state === 'play' ? (v === 'maestro' ? .75 : entered[g] ? .86 : .34) : .85; if (call === g) l = .55 + .75 * pulse; else if (call) l *= .62; l += (flash[g] || 0) * .8; S.lit[i] += (l - S.lit[i]) * (1 - Math.exp(-dt * (call ? 9 : 3.5))); });
-  const base = state === 'play' ? .15 + .30 * ss(60, 150, b) : state === 'ready' ? .22 * S.ready : state === 'hold' && !cutT ? .55 : .05, G = ['str', 'str', 'str', 'str', 'ww', 'br']; for (let i = 0; i < 6; i++) { let l = base * (entered[G[i]] || state !== 'play' ? 1 : .12); if (call === G[i]) l = .55 + .9 * pulse; else if (call) l *= .35; l += (flash[G[i]] || 0) * 1.3; S.beams[i] += (l - S.beams[i]) * (1 - Math.exp(-dt * (call ? 8 : 2.6))); }
+  const base = state === 'play' ? .15 + .17 * ss(60, 150, b) : state === 'ready' ? .22 * S.ready : state === 'hold' && !cutT ? .55 : .05, G = ['str', 'str', 'str', 'str', 'ww', 'br']; for (let i = 0; i < 6; i++) { let l = base * (entered[G[i]] || state !== 'play' ? 1 : .12); if (call === G[i]) l = .55 + .9 * pulse; else if (call) l *= .35; l += (flash[G[i]] || 0) * 1.3; S.beams[i] += (l - S.beams[i]) * (1 - Math.exp(-dt * (call ? 8 : 2.6))); }
   hall.shake.multiplyScalar(Math.exp(-dt * 9));
 }
 
@@ -136,7 +136,7 @@ function draw2d(t, dt){
   for (let i = pops.length - 1; i >= 0; i--) { const p = pops[i], a = (t - p.t) / (p.cut ? 1.3 : .62); if (a >= 1) { pops.splice(i, 1); continue; } const e = 1 - Math.pow(1 - a, 3);
     if (p.cut) { ring(tip.x, tip.y, u * (.05 + e * 1.1), (1 - a) * .5, 1.5); continue; } const G = p.g.grade; let x, y; if (p.left) { const h = hall.project(hall.handL, {}); x = h.x; y = h.y; } else { const q = at(...POINT[p.c.p]); x = q[0]; y = q[1]; }
     if (p.word) { const w = G === 2 ? '准' : p.g.err < 0 ? '早' : '晚'; if (G === 2) ring(x, y, u * (.05 + e * .20), (1 - a) * .55, 1.3); text(w, x + u * .13, y - u * .01 - e * u * .012, fs * .80, (1 - a * a) * (G === 2 ? .95 : .62), G === 2 ? WARM : PALE); }
-    else if (G) { glow(x, y, u * (.13 + .10 * e), (1 - a) * .85); ring(x, y, u * (.03 + e * .13), (1 - a) * .85, 2); if (p.left) text(G === 2 ? '准' : '好', x - u * .13, y, fs * .80, (1 - a * a) * .9, WARM); }
+    else if (G) { glow(x, y, u * (.10 + .08 * e), (1 - a) * .62); ring(x, y, u * (.03 + e * .13), (1 - a) * .85, 2); if (p.left) text(G === 2 ? '准' : '好', x - u * .13, y, fs * .80, (1 - a * a) * .9, WARM); }
     else ring(x, y, u * .02, (1 - a) * .25, 1, PALE); }
   if (state === 'find' && mode === 'cam' && t - stT > 9) sub = '光线亮一点，会更稳'; say(line); cx.globalCompositeOperation = 'source-over'; if (saidA > .01) { shade(W / 2, ty, Math.min(W * .62, fs * (said.length * .75 + 3)), fs * 1.8, saidA * .68); text(said, W / 2, ty, fs, saidA, '255,250,242', .16); } if (sub) text(sub, W / 2, ty + fs * 1.6, fs * .62, .6);
 }

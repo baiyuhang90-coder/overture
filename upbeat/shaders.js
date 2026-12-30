@@ -6,7 +6,7 @@ const vec3 cHouse = vec3(1.0,.80,.58), cStage = vec3(1.0,.86,.68), cLed = vec3(1
 float hash(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
 float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
 // light running outwards through the rings of the room. x: how far it has come, y: strength, z: width
-float ripple(float u){ float s = 0.; for (int i=0;i<5;i++) { float d = u-uWave[i].x; s += uWave[i].y*exp(-d*d/(uWave[i].z*uWave[i].z))*(d>0.?.55:1.); } return s; }
+float ripple(float u){ float s = 0.; for (int i=0;i<5;i++) { float d = u-uWave[i].x; s += uWave[i].y*exp(-d*d/(uWave[i].z*uWave[i].z))*(d>0.?.55:1.); } return s/(1.+.50*s); }
 vec3 envLook(vec3 d, float lod){ if (uEnvOn < .5) return vec3(.02); vec2 q = vec2(atan(d.x,-d.z)/(2.*PI)+.5, acos(clamp(d.y,-1.,1.))/PI); vec3 e = textureLod(uEnv, q, lod).rgb; e *= e; return (e.r*uHouse*cHouse + e.g*uStage*cStage*.8 + e.b*uLed*cLed*1.2)*6.0; }
 float ggx(float nh, float r){ float a=r*r, a2=a*a, d=nh*nh*(a2-1.)+1.; return a2/(PI*d*d+1e-5); }
 vec3 spec(vec3 N, vec3 V, vec3 L, float r, vec3 F0){ vec3 H=normalize(L+V); float nl=max(dot(N,L),0.), nv=max(dot(N,V),.04), nh=max(dot(N,H),0.), k=(r+1.)*(r+1.)/8.; float g=nl/(nl*(1.-k)+k)/(nv*(1.-k)+k)*.25; return (F0+(1.-F0)*pow(1.-max(dot(H,V),0.),5.))*min(ggx(nh,r),60.)*g; }
@@ -28,7 +28,7 @@ void main(){
   vec3 V = normalize(uCam-vW), N = normalize(vN); if (length(vN) < .2) N = normalize(cross(dFdx(vW),dFdy(vW))); if (dot(N,V) < 0.) N = -N;
   vec3 alb = vC.rgb*vC.rgb; float rough = vC.a, metal = 0.; int k = int(vK+.5);
   float u = vB.w*1.6; vec3 b = vB.xyz*vB.xyz*uScale;
-  float ang = atan(vW.x, vW.z-5.), s = ang*17., fa = length(fwidth(vW.xz))/length(vW.xz-vec2(0.,5.)); if (k==6||k==7) { alb *= vec3(.50,.46,.44); } if (k==1) b.y *= .50; b.z *= 1.7; float led = uLed*(1.+ripple(u)*2.2); float gl = 1., gh = 1.;
+  float ang = atan(vW.x, vW.z-5.), s = ang*17., fa = length(fwidth(vW.xz))/length(vW.xz-vec2(0.,5.)); if (k==6||k==7) { alb *= vec3(.50,.46,.44); } if (k==1) b.y *= .50; b.z *= 1.7; float led = uLed*(1.+ripple(u)*1.9); float gl = 1., gh = 1.;
   if (k==1) {        // the balcony fronts: milled like water after a drop
     float y = vW.y; float w = sin(ang*88.+1.8*sin(y*2.6+ang*6.)+.8*sin(ang*15.)); float c = cos(ang*88.+1.8*sin(y*2.6+ang*6.)+.8*sin(ang*15.)); float fade = 1./(1.+fa*88.*1.6);
     float dy = c*1.8*2.6*cos(y*2.6+ang*6.)*.13, ds = c*.55; gl = 1.+fade*(-dy*.55+ds*.16); gh = 1.+fade*ds*.30; alb *= 1.-fade*.10*(1.-w);
@@ -91,7 +91,7 @@ void main(){ vec3 p = aP.xyz*uS+uC; float up = smoothstep(aRnd*.7,aRnd*.7+.3,uRi
 export const audFrag = /* glsl */`
 precision highp float; varying vec3 vW, vN; varying vec4 vC; varying float vA, vR; ${COMMON}
 void main(){ vec3 N = normalize(vN), V = normalize(uCam-vW), alb = vC.rgb*vC.rgb; if (alb.r < .03) alb = mix(vec3(.010,.010,.014), mix(vec3(.060,.014,.014),vec3(.035,.040,.065),step(.5,fract(vR*7.))), step(.62,fract(vR*13.))); else alb *= mix(1.,.45,fract(vR*17.)); vec3 toS = normalize(vec3(0.,1.5,-4.)-vW); float d = length(vec3(0.,1.5,-4.)-vW);
-  vec3 L = cHouse*uHouse*(.35+.5*(N.y*.5+.5)) + cStage*uStage*max(dot(N,toS)*.7+.3,0.)*5./(d+4.) *.35 + cLed*uLed*.05*(1.+ripple(length(vW.xz)/26.)*3.); vec3 col = alb*L*vA*1.4 + cStage*uStage*pow(1.-max(dot(N,V),0.),4.)*.02; gl_FragColor = vec4(col,1.); }`;
+  vec3 L = cHouse*uHouse*(.35+.5*(N.y*.5+.5)) + cStage*uStage*max(dot(N,toS)*.7+.3,0.)*5./(d+4.) *.35 + cLed*uLed*.05*(1.+ripple(length(vW.xz)/26.)*3.); vec3 col = alb*L*vA*1.4 + cStage*uStage*pow(clamp(1.-dot(N,V),0.,1.),4.)*.02; if (!(col.r < 1.5)) col = vec3(.02,.016,.012); gl_FragColor = vec4(col,1.); }`;
 
 /* ------------------------------ light in the air ------------------------------ */
 export const beamVert = /* glsl */`varying vec3 vW, vN; varying float vH; attribute float aH; void main(){ vH=aH; vW=position; vN=normal; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`;
@@ -109,4 +109,4 @@ export const upFrag = /* glsl */`precision highp float; varying vec2 vUv; unifor
 export const lensFrag = /* glsl */`precision highp float; varying vec2 vUv; uniform sampler2D tA, tB; uniform float uExp, uTime, uVig, uDark; uniform vec2 uAsp;
 vec3 film(vec3 x){ x*=.62; return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
 float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
-void main(){ vec3 c=texture2D(tA,vUv).rgb+texture2D(tB,vUv).rgb*.20; c*=uExp; vec2 q=(vUv-.5)*uAsp; c*=1.-uVig*smoothstep(.25,.95,length(q)); c=film(c); c=pow(c,vec3(1./2.2)); float l=dot(c,vec3(.3,.59,.11)); c=mix(vec3(l),c,1.02); c=mix(c,c*c*(3.-2.*c),.22); c+=(hash(gl_FragCoord.xy+fract(uTime)*61.)-.5)*.018; gl_FragColor=vec4(c*uDark,1.); }`;
+void main(){ vec3 c=texture2D(tA,vUv).rgb+texture2D(tB,vUv).rgb*.165; c*=uExp; vec2 q=(vUv-.5)*uAsp; c*=1.-uVig*smoothstep(.25,.95,length(q)); c=film(c); c=pow(c,vec3(1./2.2)); float l=dot(c,vec3(.3,.59,.11)); c=mix(vec3(l),c,1.02); c=mix(c,c*c*(3.-2.*c),.22); c+=(hash(gl_FragCoord.xy+fract(uTime)*61.)-.5)*.018; gl_FragColor=vec4(c*uDark,1.); }`;
