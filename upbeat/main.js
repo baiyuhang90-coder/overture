@@ -1,7 +1,7 @@
 /* 起拍 · Upbeat — © 2026 白宇航 Bai Yuhang */
-import { Hall, VOICES } from './stage3d.js?v=3';
-import { Body, Judge } from './track.js?v=3';
-import { Band, GROUPS } from './band.js?v=3';
+import { Hall, VOICES } from './stage3d.js?v=4';
+import { Body, Judge } from './track.js?v=4';
+import { Band, GROUPS } from './band.js?v=4';
 const { Tempo, makeCues, BPM, LAST } = window.UpbeatCore;
 const $ = id => document.getElementById(id), clock = () => performance.now() / 1000, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, f) => a + (b - a) * f, ss = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 export const showErr = m => { $('err').textContent = m; };

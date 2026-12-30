@@ -1,7 +1,7 @@
 /* 起拍 · Upbeat — © 2026 白宇航 Bai Yuhang
    The Ripple Hall: the room, the orchestra that really plays, the conductor who is you, and the light. */
 import * as T from './lib/three/three.js';
-import * as G from './shaders.js?v=3';
+import * as G from './shaders.js?v=4';
 
 const V3 = T.Vector3, PI = Math.PI;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), mix = (a, b, f) => a + (b - a) * f, ss = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
@@ -59,7 +59,7 @@ export class Hall {
     this.fps = 60; this.slow = 0;
   }
   async load(on){
-    const base = new URL('./hall3d/', import.meta.url).href, V = '?v=3';
+    const base = new URL('./hall3d/', import.meta.url).href, V = '?v=4';
     const [J, buf] = await Promise.all([fetch(base + 'hall.json' + V).then(r => r.json()), grab(base + 'hall.bin' + V, on)]);
     const env = await new Promise(res => new T.TextureLoader().load(base + 'env.png' + V, t => { t.flipY = false; t.colorSpace = T.NoColorSpace; t.wrapS = T.RepeatWrapping; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; res(t); }, undefined, () => res(null)));
     this.J = J; this.buf = buf;
@@ -77,8 +77,9 @@ export class Hall {
     this.sMat = new T.ShaderMaterial({uniforms:{uC:{value:new V3()}, uS:{value:1}}, vertexShader:'attribute vec4 aP; uniform vec3 uC; uniform float uS; void main(){ gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(aP.xyz*uS+uC,1.); }', fragmentShader:'void main(){ gl_FragColor=vec4(1.); }', side:T.DoubleSide, colorWrite:false});
   }
   buildHall(){
-    const h = this.J.hallv, geo = new T.BufferGeometry(); this.attr(geo, h); geo.setAttribute('position', geo.attributes.aP); let n = 0; for (const p of this.J.hall) n += (p.closed ? p.n : p.n - 1) * (p.m - 1) * 6;
-    const I = new Uint32Array(n); let k = 0; for (const p of this.J.hall) for (let i = 0; i < (p.closed ? p.n : p.n - 1); i++) for (let j = 0; j < p.m - 1; j++) { const a = p.o + i * p.m + j, b = p.o + ((i + 1) % p.n) * p.m + j; I[k++] = a; I[k++] = b; I[k++] = b + 1; I[k++] = a; I[k++] = b + 1; I[k++] = a + 1; }
+    const h = this.J.hallv, geo = new T.BufferGeometry(); this.attr(geo, h); geo.setAttribute('position', geo.attributes.aP); const seq = (n, s, closed) => { const a = []; for (let i = 0; i < n; i += s) a.push(i); if (!closed && a[a.length - 1] !== n - 1) a.push(n - 1); if (closed) a.push(0); return a; };      // big calm surfaces do not need every point
+    const lists = this.J.hall.map(p => { const calm = p.kind === 6 || p.kind === 3 || p.kind === 4 || p.kind === 5; return [p.o, p.m, seq(p.n, calm ? 2 : 1, p.closed), seq(p.m, p.kind === 6 ? 3 : 1, false)]; }); let n = 0; for (const [, , A, B] of lists) n += (A.length - 1) * (B.length - 1) * 6;
+    const I = new Uint32Array(n); let k = 0; for (const [o, m, A, B] of lists) for (let i = 0; i < A.length - 1; i++) for (let j = 0; j < B.length - 1; j++) { const a = o + A[i] * m, b = o + A[i + 1] * m, c = B[j], d = B[j + 1]; I[k++] = a + c; I[k++] = b + c; I[k++] = b + d; I[k++] = a + c; I[k++] = b + d; I[k++] = a + d; }
     geo.setIndex(new T.BufferAttribute(I, 1)); this.uHall = {uC:{value:new V3(...h.c)}, uS:{value:h.s}, uScale:{value:new V3(h.scale.A, h.scale.B, h.scale.C)}, uMirror:{value:null}, uMirrorOn:{value:0}, uRes:{value:new T.Vector2(1, 1)}};
     const m = this.hall = new T.Mesh(geo, this.mat(G.hallVert, G.hallFrag, this.uHall)); m.frustumCulled = false; m.renderOrder = 2; this.scene.add(m);
     const P = [], U = [], X = []; for (const l of this.J.led) { const o = P.length / 3, a = new Float32Array(this.buf, l.p, l.n * 6), u = new Float32Array(this.buf, l.u, l.n * 2); P.push(...a); U.push(...u); for (let i = 0; i < (l.open ? l.n - 1 : l.n); i++) { const a0 = o + i * 2, b0 = o + ((i + 1) % l.n) * 2; X.push(a0, b0, b0 + 1, a0, b0 + 1, a0 + 1); } }
@@ -99,7 +100,7 @@ export class Hall {
     for (const b of ['bow', 'bowc']) { const l = by(p => BOWED[p.inst] && BOWED[p.inst].bow === b), m = this.inst(b, l); l.forEach((p, i) => { p.bm = m; p.bi = i; }); }
     const tb = by(p => p.inst === 'trombone'), sl = this.inst('slide', tb); tb.forEach((p, i) => { p.sm = sl; p.si = i; });
     const tm = by(p => p.inst === 'timpani')[0], ml = this.inst('mallet', [tm, tm]); tm.ml = ml;
-    const seated = by(p => p.body !== 'st'), ch = this.inst('chair', seated, {glow:0}); seated.forEach((p, i) => ch.setMatrixAt(i, p.root));
+    const seated = by(p => p.body !== 'st'), ch = this.inst('chair', seated, {glow:0}); this.dull = [ch]; seated.forEach((p, i) => ch.setMatrixAt(i, p.root));
     const st = by(p => p.inst !== 'timpani'), sd = this.inst('stand', st, {glow:0}), sh = this.inst('sheets', st, {glow:.6}); st.forEach((p, i) => { _m.makeTranslation(p.inst === 'cello' ? -.12 : p.inst === 'bass' ? -.42 : 0, p.body === 'st' ? .10 : -.10, p.inst === 'cello' ? 1.02 : p.inst === 'trombone' ? 1.12 : .86).premultiply(p.root); sd.setMatrixAt(i, _m); sh.setMatrixAt(i, _m); });
     // you
     const Y = this.me = {voice:'maestro', x:0, z:.10, h:.26, yaw:PI, skin:.12, hair:.03, inst:'baton', dy:.33, shoulder:.192, sw:[0, 0], M:new T.Matrix4()}; Y.root = new T.Matrix4().makeRotationY(PI).setPosition(0, .26, .10); Y.bodyM = this.inst('maestro', [Y], {bend:.33}); Y.bodyI = 0; Y.bodyM.setMatrixAt(0, Y.root); this.batonM = this.inst('baton', [Y]);
@@ -107,7 +108,7 @@ export class Hall {
     this.tip = new V3(); this.handR = new V3(); this.handL = new V3(); this.mR = new V3(-.24, 1.05, .16); this.mL = new V3(.24, 1.05, .16);
   }
   buildAudience(){
-    const A = this.J.aud, d = new Float32Array(this.buf, A.p, A.n * 5), S = {}; for (let i = 0; i < A.n; i++) { const o = i * 5, sec = Math.floor(((d[o + 4] / (2 * PI)) % 1) * 12), t = (i * 7) % 5 < 3 ? 'aud1' : 'aud2', k = t + sec; (S[k] = S[k] || {t, l:[]}).l.push(d.subarray(o, o + 5)); }
+    const A = this.J.aud, d = new Float32Array(this.buf, A.p, A.n * 5), S = {}; for (let i = 0; i < A.n; i++) { const o = i * 5, sec = Math.floor(((d[o + 4] / (2 * PI)) % 1) * 12), near = d[o + 2] > 0 && Math.hypot(d[o], d[o + 2] + 4.4) < 15.5, t = ((i * 7) % 5 < 3 ? 'aud1' : 'aud2') + (near ? '' : 'l'), k = t + sec; (S[k] = S[k] || {t, l:[]}).l.push(d.subarray(o, o + 5)); }
     this.aud = []; const uR = this.uRise = {value:0};
     for (const k in S) { const M = this.J.mesh[S[k].t], l = S[k].l, geo = new T.InstancedBufferGeometry(); this.attr(geo, M); geo.setAttribute('position', geo.attributes.aP); geo.setIndex(new T.BufferAttribute(new Uint16Array(this.buf, M.i, M.t), 1)); geo.instanceCount = l.length; const s = new Float32Array(l.length * 4), r = new Float32Array(l.length), c = new V3(); l.forEach((q, i) => { s.set([q[0], q[1], q[2], q[3]], i * 4); r[i] = rnd(); c.add(_a.set(q[0], q[1], q[2])); }); c.multiplyScalar(1 / l.length); let R = 0; l.forEach(q => { R = Math.max(R, _a.set(q[0], q[1], q[2]).distanceTo(c)); });
       geo.setAttribute('aSeat', new T.InstancedBufferAttribute(s, 4)); geo.setAttribute('aRnd', new T.InstancedBufferAttribute(r, 1)); geo.boundingSphere = new T.Sphere(c, R + 1.5); const m = new T.Mesh(geo, this.mat(G.audVert, G.audFrag, {uC:{value:new V3(...M.c)}, uS:{value:M.s}, uRise:uR})); this.scene.add(m); this.aud.push(m); }
@@ -219,8 +220,8 @@ export class Hall {
   }
   draw(){
     const g = this.gl, frame = this.n = (this.n || 0) + 1; g.info.reset();
-    if (frame % (this.q >= 3 ? 1 : this.q === 2 ? 2 : 3) === (this.q >= 3 ? 0 : 1)) { g.setRenderTarget(this.sRT); g.clear(); for (const o of this.scene.children) { o.userData.vis = o.visible; o.visible = this.dyn.includes(o); if (o.visible) { o.userData.mat = o.material; o.material = o.userData.sm || (o.userData.sm = this.shadowMat(o)); } } g.render(this.scene, this.sCam); for (const o of this.scene.children) { if (o.userData.mat && o.visible) { o.material = o.userData.mat; o.userData.mat = null; } o.visible = o.userData.vis; } }
-    if (this.mirror && this.cam.position.y < 9) { const C = this.cam, M = this.mc || (this.mc = new T.PerspectiveCamera()); M.projectionMatrix.copy(C.projectionMatrix); M.projectionMatrixInverse.copy(C.projectionMatrixInverse); M.matrixAutoUpdate = false; M.matrixWorldAutoUpdate = false; M.matrixWorld.makeScale(1, -1, 1).multiply(C.matrixWorld); M.matrixWorldInverse.copy(M.matrixWorld).invert(); const hv = this.hall.visible, av = this.aud.map(a => a.visible); this.hall.visible = false; for (const a of this.aud) a.visible = false; const bv = this.air.map(a => a.visible); for (const a of this.air) a.visible = false; this.dust.visible = false; g.setClearColor(0, 0); g.setRenderTarget(this.mirror); g.clear(); g.render(this.scene, M); this.hall.visible = hv; this.aud.forEach((a, i) => { a.visible = av[i]; }); this.air.forEach((a, i) => { a.visible = bv[i]; }); this.dust.visible = true; }
+    if (frame % (this.q >= 2 ? 2 : 3) === 1) { g.setRenderTarget(this.sRT); g.clear(); for (const o of this.scene.children) { o.userData.vis = o.visible; o.visible = this.dyn.includes(o); if (o.visible) { o.userData.mat = o.material; o.material = o.userData.sm || (o.userData.sm = this.shadowMat(o)); } } g.render(this.scene, this.sCam); for (const o of this.scene.children) { if (o.userData.mat && o.visible) { o.material = o.userData.mat; o.userData.mat = null; } o.visible = o.userData.vis; } }
+    if (this.mirror && this.cam.position.y < 9) { const C = this.cam, M = this.mc || (this.mc = new T.PerspectiveCamera()); M.projectionMatrix.copy(C.projectionMatrix); M.projectionMatrixInverse.copy(C.projectionMatrixInverse); M.matrixAutoUpdate = false; M.matrixWorldAutoUpdate = false; M.matrixWorld.makeScale(1, -1, 1).multiply(C.matrixWorld); M.matrixWorldInverse.copy(M.matrixWorld).invert(); const hv = this.hall.visible, av = this.aud.map(a => a.visible); this.hall.visible = false; for (const a of this.aud) a.visible = false; const bv = this.air.map(a => a.visible); for (const a of this.air) a.visible = false; this.dust.visible = false; for (const m of this.dull) m.visible = false; g.setClearColor(0, 0); g.setRenderTarget(this.mirror); g.clear(); g.render(this.scene, M); this.hall.visible = hv; this.aud.forEach((a, i) => { a.visible = av[i]; }); this.air.forEach((a, i) => { a.visible = bv[i]; }); this.dust.visible = true; for (const m of this.dull) m.visible = true; }
     g.setClearColor(0, 1); g.setRenderTarget(this.rt); g.clear(); g.render(this.scene, this.cam);
     const pass = (m, rt) => { this.quad.material = m; g.setRenderTarget(rt); g.render(this.qs, this.qc); }; let src = this.rt; const D = this.mDown.uniforms, Uu = this.mUp.uniforms, n = this.bl.length;
     for (let i = 0; i < n; i++) { D.tA.value = src.texture; D.uPx.value.set(1 / src.width, 1 / src.height); D.uT.value = i ? 0 : .85; pass(this.mDown, this.bl[i]); src = this.bl[i]; }
@@ -229,7 +230,9 @@ export class Hall {
   }
   shadowMat(o){ const m = this.sMat.clone(); m.uniforms.uC.value = o.userData.uC; m.uniforms.uS.value = o.userData.uS; return m; }
   /** keeps the picture smooth on slower phones */
-  pace(ms){ this.fps += (1000 / Math.max(4, ms) - this.fps) * .03; if (this.fps < 38) this.slow += ms; else this.slow = Math.max(0, this.slow - ms * 2); if (this.slow > 1800 && this.q > 0) { this.slow = 0; this.fps = 55; this.setQ(this.q - 1); } }
+  pace(ms){                          // if a lower setting does not help (some phones simply run at 30), go back to the better picture
+    this.fps += (1000 / Math.max(4, ms) - this.fps) * .04; if (this.fixed) return; if (this.trial) { this.trial.t += ms; if (this.trial.t > 2600) { const T = this.trial; this.trial = null; if (this.fps < T.fps * 1.12) { this.fixed = true; this.setQ(T.q); } } return; }
+    if (this.fps < 40) this.slow += ms; else this.slow = Math.max(0, this.slow - ms * 2); if (this.slow > 1500 && this.q > 0) { this.slow = 0; this.trial = {fps:this.fps, q:this.q, t:0}; this.setQ(this.q - 1); } }
   project(v, out = {}){ _x1.copy(v).project(this.cam); out.x = (_x1.x * .5 + .5) * this.W; out.y = (.5 - _x1.y * .5) * this.H; out.z = _x1.z; return out; }
 }
 const _x1 = new V3(), _x2 = new V3(), _x3 = new V3(), _x4 = new T.Matrix4();

@@ -10,7 +10,7 @@ export class Body {
   hand(){ return {x:0, y:-1.3, vx:0, vy:0, ex:0, ey:0, t:-9, ok:false, fx:new Euro(), fy:new Euro(), gx:new Euro(1.2, .6), gy:new Euro(1.2, .6)}; }
   boot(){                                      // the model loads while the title is showing
     return this.ready || (this.ready = new Promise((res, rej) => {
-      try { this.w = new Worker(new URL('./pose-worker.js?v=3', import.meta.url), {type:'module'}); } catch (e) { return rej(e); }
+      try { this.w = new Worker(new URL('./pose-worker.js?v=4', import.meta.url), {type:'module'}); } catch (e) { return rej(e); }
       const to = setTimeout(() => rej(new Error('动作识别加载太慢')), 60000);
       this.w.onerror = e => { clearTimeout(to); rej(new Error('动作识别没有启动')); };
       this.w.onmessage = e => { const m = e.data; if (m.ready) { clearTimeout(to); this.kind = m.ready; this.w.onmessage = q => this.got(q.data); res(m.ready); } else if (m.error) { clearTimeout(to); rej(new Error('动作识别没有启动')); } };
