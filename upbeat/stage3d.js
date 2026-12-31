@@ -1,7 +1,7 @@
 /* 起拍 · Upbeat — © 2026 白宇航 Bai Yuhang
    The Ripple Hall: the room, the orchestra that really plays, the conductor who is you, and the light. */
 import * as T from './lib/three/three.js';
-import * as G from './shaders.js?v=6';
+import * as G from './shaders.js?v=7';
 
 const V3 = T.Vector3, PI = Math.PI;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), mix = (a, b, f) => a + (b - a) * f, ss = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
@@ -59,7 +59,7 @@ export class Hall {
     this.fps = 60; this.slow = 0;
   }
   async load(on){
-    const base = new URL('./hall3d/', import.meta.url).href, V = '?v=6';
+    const base = new URL('./hall3d/', import.meta.url).href, V = '?v=7';
     const [J, buf] = await Promise.all([fetch(base + 'hall.json' + V).then(r => r.json()), grab(base + 'hall.bin' + V, on)]);
     const env = await new Promise(res => new T.TextureLoader().load(base + 'env.png' + V, t => { t.flipY = false; t.colorSpace = T.NoColorSpace; t.wrapS = T.RepeatWrapping; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; res(t); }, undefined, () => res(null)));
     this.J = J; this.buf = buf;

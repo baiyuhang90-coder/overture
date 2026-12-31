@@ -1,9 +1,9 @@
 /* 起拍 · Upbeat — © 2026 白宇航 Bai Yuhang */
-import { Hall, VOICES } from './stage3d.js?v=6';
-import { Body } from './track.js?v=6';
-import { Band, GROUPS } from './band.js?v=6';
-import { Rules, makeNotes, measure, CORE, WINDOW } from './rules.js?v=6';
-const { Tempo, BPM, LAST } = window.UpbeatCore, VER = 6;
+import { Hall, VOICES } from './stage3d.js?v=7';
+import { Body } from './track.js?v=7';
+import { Band, GROUPS } from './band.js?v=7';
+import { Rules, makeNotes, measure, CORE, WINDOW } from './rules.js?v=7';
+const { Tempo, BPM, LAST } = window.UpbeatCore, VER = 7;
 const $ = id => document.getElementById(id), clock = () => performance.now() / 1000, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, f) => a + (b - a) * f, ss = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 const showErr = m => { $('err').textContent = m; };
 const tempo = new Tempo(), LEAD = 4 * 60 / BPM, BEAT = 60 / BPM, GNAME = {str:'弦乐', ww:'木管', br:'铜管'}, INBAND = {vln1:'str', vln2:'str', vla:'str', vc:'str', cb:'str', fl:'ww', cl:'ww', hn:'br', tpt:'br', tbn:'br', timp:'br'};
@@ -192,6 +192,6 @@ let recal = false; $('go').onclick = () => start('cam'); $('goTouch').onclick = 
 function pick(l){ level = l; keep.set('level', l); $('two').classList.toggle('on', l === 'two'); $('four').classList.toggle('on', l === 'four'); } $('two').onclick = () => pick('two'); $('four').onclick = () => pick('four'); pick(level);
 document.addEventListener('visibilitychange', () => { if (document.hidden && (state === 'play' || state === 'hold')) { band.stop(); mode === 'cam' ? next() : learn(); } }); $('hall').addEventListener('webglcontextlost', e => { e.preventDefault(); showErr('画面被系统回收了，请刷新一次'); });
 /** before anyone plays: the best picture this phone can draw with time to spare */
-function choose(){ const g = hall.gl.getContext(), px = new Uint8Array(4), v = VIEW.play[port ? 0 : 1]; hall.look.eye.set(v[0], v[1], v[2]); hall.look.at.set(v[3], v[4], v[5]); hall.look.fov = v[6]; bench = []; const cost = q => { hall.setQ(q); hall.update(.016); hall.draw(); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); const a = performance.now(); for (let i = 0; i < 4; i++) hall.draw(); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); const c = (performance.now() - a) / 4; bench.push(+c.toFixed(1)); return c; }; let c = 0; for (const q of [3, 2, 1, 0]) { c = cost(q); if (c < 11.5) break; } if (c > 19) hall.lite = true; }
+function choose(){ const g = hall.gl.getContext(), px = new Uint8Array(4), v = VIEW.play[port ? 0 : 1]; hall.look.eye.set(v[0], v[1], v[2]); hall.look.at.set(v[3], v[4], v[5]); hall.look.fov = v[6]; bench = []; const cost = q => { hall.setQ(q); hall.update(.016); hall.draw(); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); const a = performance.now(); for (let i = 0; i < 4; i++) hall.draw(); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); const c = (performance.now() - a) / 4; bench.push(+c.toFixed(1)); return c; }; let c = 0; for (const q of [3, 2, 1, 0]) { c = cost(q); if (c < 18) break; } if (c > 22) hall.lite = true; }
 (async () => { resize(); await hall.load(f => { $('load').style.transform = `scaleX(${f})`; }); hall.resize(W, H); if (QS.has('q')) hall.setQ(+QS.get('q')); else if (!SIM) choose(); S.dark = 0; state = 'title'; S.song = -99; resize(); requestAnimationFrame(frame); $('loading').classList.add('gone'); $('intro').classList.remove('gone'); body.boot().catch(() => {}); })().catch(e => showErr('音乐厅没有加载出来，请刷新一次（' + (e && e.message || e) + '）'));
 window.__up = { hall, body, band, S, press, begin, next, learn, geo, PAD, air, tempo, clock, report, get state(){ return state; }, get rules(){ return rules; }, get notes(){ return notes; }, get counts(){ return counts; }, get songT(){ return songT(); }, mine, get trim(){ return trim; }, get quality(){ return quality; }, get swell(){ return swell; }, get gdb(){ return gdb; }, get learnQ(){ return learnQ; }, get view(){ return view; }, get cal(){ return cal; }, get sync(){ return sync; }, get bench(){ return bench; }, set mode(m){ mode = m; } };
