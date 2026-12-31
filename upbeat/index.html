@@ -8,9 +8,9 @@
 <meta name="copyright" content="© 2026 白宇航 Bai Yuhang">
 <meta name="theme-color" content="#000000">
 <link rel="icon" href="data:,">
-<link rel="preload" href="hall3d/serif.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="hall3d/serif.woff2?v=6" as="font" type="font/woff2" crossorigin>
 <style>
-@font-face{font-family:"Upbeat Serif";src:url(hall3d/serif.woff2) format("woff2");font-weight:300;font-display:block}
+@font-face{font-family:"Upbeat Serif";src:url(hall3d/serif.woff2?v=6) format("woff2");font-weight:300;font-display:block}
 *{box-sizing:border-box;margin:0}
 html,body{height:100%;background:#000;color:#f0f0f5;overflow:hidden;font-family:"Upbeat Serif","Noto Serif SC","Songti SC","STSong","Hiragino Mincho ProN",serif;font-weight:300;-webkit-font-smoothing:antialiased;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
@@ -28,12 +28,16 @@ video#cam{position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-e
 button{font:inherit;color:inherit;background:none;border:0;border-radius:0;cursor:pointer;letter-spacing:.34em;padding:17px 0 17px .34em;width:min(320px,82vw)}
 .main{font-size:19px;border-top:1px solid rgba(255,228,188,.55);border-bottom:1px solid rgba(255,228,188,.55);background:linear-gradient(90deg,rgba(255,214,160,0),rgba(255,214,160,.15),rgba(255,214,160,0))}
 .alt{font-size:15px;color:rgba(240,240,245,.66);margin-top:6px}
+#intro .lv{display:flex;width:min(320px,82vw);margin-bottom:12px}
+.lv button{flex:1;width:auto;padding:12px 0 12px .16em;font-size:14px;letter-spacing:.16em;color:rgba(240,240,245,.5);border-bottom:1px solid transparent}
+.lv button.on{color:#fff;border-bottom-color:rgba(255,228,188,.8)}
+.small{font-size:13px;opacity:.8}
 button:disabled{opacity:.35;cursor:default}
 #msg{font-size:14px;line-height:1.8;min-height:1.8em;margin:14px 0 10px;color:rgba(240,240,245,.72);letter-spacing:.06em;max-width:32em}
 .credit{font-size:11px;line-height:1.9;letter-spacing:.08em;color:rgba(240,240,245,.40)}
 #end{justify-content:center;background:radial-gradient(ellipse at 50% 46%,rgba(0,0,0,.66),rgba(0,0,0,.18) 70%)}
 #end h2{font-weight:300;font-size:min(13vw,64px);letter-spacing:.36em;margin-right:-.36em}
-#end .n{margin:18px 0 46px;font-size:16px;letter-spacing:.14em;color:rgba(240,240,245,.75)}
+#end .n{margin:18px 0 36px;line-height:2;font-size:16px;letter-spacing:.14em;color:rgba(240,240,245,.75)}
 #err{position:fixed;left:16px;right:16px;top:calc(14px + env(safe-area-inset-top));text-align:center;font-size:13px;line-height:1.8;color:#e3b9a8;pointer-events:none;z-index:4}
 </style>
 </head>
@@ -46,12 +50,13 @@ button:disabled{opacity:.35;cursor:default}
   <h1>起拍</h1>
   <div class="en">UPBEAT</div>
   <div class="sp"></div>
+  <div class="lv"><button id="two">入门　两拍</button><button id="four">进阶　四拍</button></div>
   <button id="go" class="main">站上指挥台</button>
   <button id="goTouch" class="alt">用手指指挥</button>
   <div id="msg">把手机立稳，画面只在本机处理</div>
   <div class="credit">创意 · 设计 · 开发　白宇航<br>贝多芬《欢乐颂》　音色 Philharmonia Orchestra</div>
 </div>
-<div id="end" class="veil gone"><h2 id="rank"></h2><div class="n" id="nums"></div><button id="again" class="main">再来一遍</button></div>
+<div id="end" class="veil gone"><h2 id="rank"></h2><div class="n" id="nums"></div><button id="again" class="main">再来一遍</button><button id="home" class="alt">回到开头</button><button id="copy" class="alt small">复制判定记录</button></div>
 <div id="err"></div>
 <script>
 const say = m => { document.getElementById('err').textContent = m; };
@@ -59,7 +64,7 @@ addEventListener('error', e => { if (e.message) say('出错了：' + e.message);
 if (/MicroMessenger|QQ\/|Weibo|DingTalk|Lark|Feishu|Line\/|FBAN|FBAV|Instagram/i.test(navigator.userAgent)) document.getElementById('msg').textContent = '这里是 App 内置的浏览器，可能打不开摄像头，请用右上角「在浏览器打开」';
 </script>
 <script src="lib/Tone.js"></script>
-<script src="core.js?v=5"></script>
-<script type="module" src="main.js?v=5"></script>
+<script src="core.js?v=6"></script>
+<script type="module" src="main.js?v=6"></script>
 </body>
 </html>

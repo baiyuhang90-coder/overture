@@ -1,7 +1,7 @@
 /* 起拍 · Upbeat — © 2026 白宇航 Bai Yuhang
    The Ripple Hall: the room, the orchestra that really plays, the conductor who is you, and the light. */
 import * as T from './lib/three/three.js';
-import * as G from './shaders.js?v=5';
+import * as G from './shaders.js?v=6';
 
 const V3 = T.Vector3, PI = Math.PI;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), mix = (a, b, f) => a + (b - a) * f, ss = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
@@ -59,7 +59,7 @@ export class Hall {
     this.fps = 60; this.slow = 0;
   }
   async load(on){
-    const base = new URL('./hall3d/', import.meta.url).href, V = '?v=5';
+    const base = new URL('./hall3d/', import.meta.url).href, V = '?v=6';
     const [J, buf] = await Promise.all([fetch(base + 'hall.json' + V).then(r => r.json()), grab(base + 'hall.bin' + V, on)]);
     const env = await new Promise(res => new T.TextureLoader().load(base + 'env.png' + V, t => { t.flipY = false; t.colorSpace = T.NoColorSpace; t.wrapS = T.RepeatWrapping; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; res(t); }, undefined, () => res(null)));
     this.J = J; this.buf = buf;
@@ -220,7 +220,8 @@ export class Hall {
   }
   draw(){
     const g = this.gl, frame = this.n = (this.n || 0) + 1; g.info.reset();
-    if (frame % (this.q >= 2 ? 2 : 3) === 1) { g.setRenderTarget(this.sRT); g.clear(); for (const o of this.scene.children) { o.userData.vis = o.visible; o.visible = this.dyn.includes(o); if (o.visible) { o.userData.mat = o.material; o.material = o.userData.sm || (o.userData.sm = this.shadowMat(o)); } } g.render(this.scene, this.sCam); for (const o of this.scene.children) { if (o.userData.mat && o.visible) { o.material = o.userData.mat; o.userData.mat = null; } o.visible = o.userData.vis; } }
+    if (this.lite) for (const a of this.aud) a.visible = this.cam.position.z < 0;
+    if (frame % (this.lite ? 6 : this.q >= 2 ? 2 : 3) === 1) { g.setRenderTarget(this.sRT); g.clear(); for (const o of this.scene.children) { o.userData.vis = o.visible; o.visible = this.dyn.includes(o); if (o.visible) { o.userData.mat = o.material; o.material = o.userData.sm || (o.userData.sm = this.shadowMat(o)); } } g.render(this.scene, this.sCam); for (const o of this.scene.children) { if (o.userData.mat && o.visible) { o.material = o.userData.mat; o.userData.mat = null; } o.visible = o.userData.vis; } }
     if (this.mirror && this.cam.position.y < 9) { const C = this.cam, M = this.mc || (this.mc = new T.PerspectiveCamera()); M.projectionMatrix.copy(C.projectionMatrix); M.projectionMatrixInverse.copy(C.projectionMatrixInverse); M.matrixAutoUpdate = false; M.matrixWorldAutoUpdate = false; M.matrixWorld.makeScale(1, -1, 1).multiply(C.matrixWorld); M.matrixWorldInverse.copy(M.matrixWorld).invert(); const hv = this.hall.visible, av = this.aud.map(a => a.visible); this.hall.visible = false; for (const a of this.aud) a.visible = false; const bv = this.air.map(a => a.visible); for (const a of this.air) a.visible = false; this.dust.visible = false; for (const m of this.dull) m.visible = false; g.setClearColor(0, 0); g.setRenderTarget(this.mirror); g.clear(); g.render(this.scene, M); this.hall.visible = hv; this.aud.forEach((a, i) => { a.visible = av[i]; }); this.air.forEach((a, i) => { a.visible = bv[i]; }); this.dust.visible = true; for (const m of this.dull) m.visible = true; }
     g.setClearColor(0, 1); g.setRenderTarget(this.rt); g.clear(); g.render(this.scene, this.cam);
     const pass = (m, rt) => { this.quad.material = m; g.setRenderTarget(rt); g.render(this.qs, this.qc); }; let src = this.rt; const D = this.mDown.uniforms, Uu = this.mUp.uniforms, n = this.bl.length;

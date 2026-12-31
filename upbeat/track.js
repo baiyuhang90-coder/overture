@@ -10,7 +10,7 @@ export class Body {
   hand(){ return {x:0, y:-1.3, vx:0, vy:0, ex:0, ey:0, t:-9, ok:false, fx:new Euro(), fy:new Euro(), gx:new Euro(1.2, .6), gy:new Euro(1.2, .6)}; }
   boot(){                                      // the model loads while the title is showing
     return this.ready || (this.ready = new Promise((res, rej) => {
-      try { this.w = new Worker(new URL('./pose-worker.js?v=5', import.meta.url), {type:'module'}); } catch (e) { return rej(e); }
+      try { this.w = new Worker(new URL('./pose-worker.js?v=6', import.meta.url), {type:'module'}); } catch (e) { return rej(e); }
       const to = setTimeout(() => rej(new Error('动作识别加载太慢')), 60000);
       this.w.onerror = e => { clearTimeout(to); rej(new Error('动作识别没有启动')); };
       this.w.onmessage = e => { const m = e.data; if (m.ready) { clearTimeout(to); this.kind = m.ready; this.w.onmessage = q => this.got(q.data); res(m.ready); } else if (m.error) { clearTimeout(to); rej(new Error('动作识别没有启动')); } };
@@ -42,20 +42,3 @@ export class Body {
   get alive(){ return performance.now() / 1000 - this.seen < .6; }
 }
 
-/* Was that the beat? Two answers, at two moments.
-   look(): as soon as the hand has clearly set off the right way, so the light can fall exactly on the beat instead of after it.
-   time(): once the hand arrives, was it early, late, or there. */
-export class Judge {
-  constructor(){ this.s = {L:[], R:[]}; this.ref = {L:.8, R:.8}; this.lag = .0; this.errs = []; }
-  feed(h, t, x, y, vx, vy){ const a = this.s[h]; if (a.length && t <= a[a.length - 1].t) return; a.push({t, x, y, vx, vy}); while (a.length && t - a[0].t > 1.6) a.shift(); }
-  look(c, now){
-    const left = c.hand === 'L', E = left ? .55 : c.room || .36, L = left ? .42 : .24, a = this.s[c.hand], need = this.ref[c.hand] * (left ? .40 : .30), D = c.dir; let lo = 1e9, lx = 0, ly = 0, best = 0;
-    for (const p of a) { if (p.t < c.t - E) continue; if (p.t > c.t + L) break; const q = p.x * D[0] + p.y * D[1]; if (q < lo) { lo = q; lx = p.x; ly = p.y; } const go = q - lo, side = Math.abs((p.x - lx) * D[1] - (p.y - ly) * D[0]); best = Math.max(best, go); if (go >= need && side <= go * 1.35 + .05) return {grade:left && Math.abs(p.t - c.t) > .32 ? 1 : 2, err:0}; }
-    if (now > c.t + L + .04) { if (best > .12) this.ref[c.hand] += (Math.max(.35, best * 1.6) - this.ref[c.hand]) * .15; return {grade:0, err:0}; } return null;
-  }
-  time(c, now){
-    const D = c.dir, a = this.s.R, end = c.t + .28; let pk = 0, tp = null, arr = null, lo = 1e9, hi = -1e9; for (const p of a) { if (p.t < c.t - (c.room || .36) - .04 || p.t > end) continue; const v = p.vx * D[0] + p.vy * D[1], q = p.x * D[0] + p.y * D[1]; if (q < lo && tp === null) { lo = q; hi = q; } hi = Math.max(hi, q); if (v > pk) { pk = v; tp = p.t; arr = null; } else if (tp !== null && arr === null && v < pk * .42) arr = p.t; }
-    if (arr === null && now < end) return null; const t = arr === null ? (tp === null ? c.t : tp + .08) : arr, err = t - c.t - this.lag; this.errs.push(err + this.lag); if (this.errs.length > 14) this.errs.shift(); if (this.errs.length > 3) { const m = [...this.errs].sort((x, y) => x - y)[this.errs.length >> 1]; this.lag += (Math.max(-.14, Math.min(.18, m)) - this.lag) * .3; }
-    const r = hi - lo; if (r > .15) this.ref.R += (Math.max(.35, Math.min(2.2, r)) - this.ref.R) * .08; return {grade:Math.abs(err) < .13 ? 2 : 1, err, size:r / this.ref.R};
-  }
-}

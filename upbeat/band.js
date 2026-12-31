@@ -46,14 +46,16 @@ export class Band {
     new Tone.Part((time, n) => { const [, , lv, , , lay] = VOICE[n.v], f = Tone.Frequency(n.m, 'midi').toFrequency(), g = Math.min(1, n.vel * db(lv) * 1.15); for (let i = 0; i < lay; i++) { const [cent, late, k] = LAYER[i], a = [f * (1 + cent), time + late]; if (n.last && n.v !== 'timp') this.sam[n.v].triggerAttack(a[0], a[1], g * (lay > 1 ? k : 1)); else this.sam[n.v].triggerAttackRelease(a[0], n.d, a[1], g * (lay > 1 ? k : 1)); } }, ev).start(0);
     const arcs = []; for (let b = 0; b < LAST; b += .5) arcs.push({time:LEAD + tempo.sec(b), b, len:tempo.sec(b + .5) - tempo.sec(b)}); new Tone.Part((time, a) => { for (const v in this.ex) this.ex[v].gain.linearRampToValueAtTime(db(this.arc(v, a.b + .5)), time + a.len); }, arcs).start(0);
   }
-  /** heard now, not scheduled now */
-  now(){ const c = this.ctx; return c.currentTime - Math.min(.35, c.outputLatency || c.baseLatency || .02); }
+  /** the browser's own audio clock: only this one knows how long the loudspeaker takes */
+  get raw(){ const c = this.ctx; return c._nativeAudioContext || c._nativeContext || c; }
   play(at){ this.TR.stop(); this.TR.seconds = 0; this.quiet(); this.TR.start(at); this.t0 = at; }
   quiet(){ for (const v in this.sam) this.sam[v].releaseAll(); }
   stop(){ this.TR.stop(); this.quiet(); }
   /** a beat you caught leans in the sound as well; `at` is on the audio clock */
   lean(at, k){ const g = this.beat.gain, t = Math.max(this.ctx.currentTime + .004, at); g.cancelScheduledValues(t); g.setTargetAtTime(db(2.4 * k), t, .018); g.setTargetAtTime(1, t + .11, .16); }
   mix(o){ for (const g of GROUPS) { this.gr[g].gain.rampTo(db(o[g]), .07); this.grr[g].gain.rampTo(db(o[g] + (o[g] < -20 ? -20 : 0)), .07); } this.bus.gain.rampTo(db(o.bus), .08); this.tone.frequency.rampTo(o.lp, .1); }
+  /** a wooden click, for finding the beat */
+  click(at, soft){ const c = this.raw, o = c.createOscillator(), g = c.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(soft ? 880 : 1320, at); o.frequency.exponentialRampToValueAtTime(soft ? 520 : 700, at + .05); g.gain.setValueAtTime(.0001, at); g.gain.exponentialRampToValueAtTime(soft ? .22 : .5, at + .002); g.gain.exponentialRampToValueAtTime(.0001, at + .11); o.connect(g); g.connect(c.destination); o.start(at); o.stop(at + .13); }
   bravo(){ const s = this.ctx.createBufferSource(); const n = new Tone.ToneBufferSource({url:new Tone.ToneAudioBuffer(this.clap)}).connect(this.hands); this.hands.gain.cancelScheduledValues(0); this.hands.gain.value = .0001; this.hands.gain.rampTo(.9, .9); n.start(); this.cn = n; }
   hush(){ if (this.cn) { this.hands.gain.rampTo(0, .6); const n = this.cn; this.cn = null; setTimeout(() => { try { n.stop(); } catch (e) {} }, 900); } }
 }
